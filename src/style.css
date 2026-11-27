@@ -295,3 +295,6 @@ img.vlieg { position: fixed; z-index: 20; border-radius: 12px; transition: left 
 
 .taalkeuze { display: flex; gap: 8px; justify-content: center; margin: 0 0 12px; }
 .taalkeuze .kies { min-width: 120px; }
+
+.start-lead { text-align: center; max-width: 620px; margin-left: auto; margin-right: auto; }
+#scherm .hint { text-align: center; }

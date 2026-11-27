@@ -59,11 +59,11 @@ addEventListener('resize', resize);
 resize();
 
 /* camera-animatie */
-let camTween: { van: THREE.Vector3; naar: THREE.Vector3; dVan: THREE.Vector3; dNaar: THREE.Vector3; t: number; duur: number; klaar: () => void } | null = null;
+let camTween: { van: THREE.Vector3; naar: THREE.Vector3; dVan: THREE.Vector3; dNaar: THREE.Vector3; t: number; start: number; duur: number; klaar: () => void } | null = null;
 let focus = false;
 function camNaar(pos: THREE.Vector3, doel: THREE.Vector3, duur = 1.2): Promise<void> {
   return new Promise((klaar) => {
-    camTween = { van: camera.position.clone(), naar: pos.clone(), dVan: camDoel.clone(), dNaar: doel.clone(), t: 0, duur: MINDER_BEWEGING ? 0.01 : versnel() ? duur * 0.55 : duur, klaar };
+    camTween = { van: camera.position.clone(), naar: pos.clone(), dVan: camDoel.clone(), dNaar: doel.clone(), t: 0, start: performance.now(), duur: MINDER_BEWEGING ? 0.01 : versnel() ? duur * 0.55 : duur, klaar };
   });
 }
 /** Computerteam aan zet op snel tempo: animaties korter. */
@@ -507,6 +507,20 @@ function verbergScherm() {
   document.body.classList.remove('menu');
 }
 
+/** Startscherm: niets beweegt nog, de spelleider kiest wanneer de uitleg begint. */
+async function startScherm(): Promise<'film' | 'regels'> {
+  const el = toonScherm(`
+    <img class="intro-logo" src="./assets/logo/corpopoly-logo.png" alt="Corpopoly" />
+    ${taalKnoppen()}
+    <p class="lead start-lead">${tl('Jullie team is een vastgoedorganisatie met een eigen wijk. Wie zorgt het best voor huurders, woningen, geld en regels?', 'Your team is a real estate organisation with its own neighbourhood. Who takes the best care of tenants, homes, money and rules?')}</p>
+    <p class="hint">${tl('Eerst volgt een korte uitleg in stappen. Klik zelf door, zodat iedereen alles rustig kan lezen.', 'First there is a short explanation in steps. Click through yourself, so everyone has time to read.')}</p>
+    <div class="acties"><button class="kies" data-v="regels">${tl('Uitleg overslaan', 'Skip the explanation')}</button><button class="cta" data-v="film">${tl('Start de uitleg', 'Start the explanation')}</button></div>`);
+  return new Promise((klaar) => {
+    koppelTaalKnoppen(el, () => { startScherm().then(klaar); });
+    wachtOpKeuze(el, '.acties button').then((v) => klaar(v as 'film' | 'regels'));
+  });
+}
+
 async function introScherm() {
   const el = toonScherm(`
     <img class="intro-logo" src="./assets/logo/corpopoly-logo.png" alt="Corpopoly" />
@@ -576,8 +590,8 @@ async function uitlegFilm() {
   const film = $('film');
   let stoppen = false;
   let volgende: (() => void) | null = null;
-  /** Wachten aan het eind van een stap: 'Volgende' maakt dit korter. */
-  const pauze = (ms: number) => new Promise<void>((r) => { const tm = setTimeout(r, ms); volgende = () => { clearTimeout(tm); volgende = null; r(); }; });
+  /** Is er in deze stap al op 'Volgende' gedrukt (ook tijdens de animatie)? */
+  let doorgeklikt = false;
   /** Wachten binnen de animatie van een stap: 'Volgende' doet hier niets (Overslaan wel). */
   const slaap = (ms: number) => new Promise<void>((r) => { const t1 = Date.now(); const iv = setInterval(() => { if (stoppen || Date.now() - t1 >= ms) { clearInterval(iv); r(); } }, 100); });
   const t0 = s.teams[0];
@@ -666,15 +680,16 @@ async function uitlegFilm() {
       <h2>${tt.titel}</h2><p>${tt.tekst}</p>${tt.extra ?? ''}
       <div class="film-knoppen"><button class="kies" id="filmStop">${tl('Overslaan', 'Skip')}</button><button class="cta" id="filmVerder">${i === stappen.length - 1 ? tl('Aan de slag', "Let's go") : tl('Volgende', 'Next')}</button></div></div>`;
     $('filmStop').onclick = () => { stoppen = true; volgende?.(); };
-    $('filmVerder').onclick = () => volgende?.();
+    $('filmVerder').onclick = () => { doorgeklikt = true; volgende?.(); };
     };
     volgende = null;
+    doorgeklikt = false;
     tekenStap();
     filmHerteken = tekenStap;
-    const start = performance.now();
     await st.actie?.();
     if (stoppen) break;
-    await pauze(Math.max(1200, st.duur - (performance.now() - start)));
+    // geen automatische overgang: iedereen leest in eigen tempo, de spelleider klikt door
+    if (!doorgeklikt) await new Promise<void>((r) => { volgende = () => { volgende = null; r(); }; });
   }
   clearInterval(wip);
   filmHerteken = null;
@@ -1237,7 +1252,8 @@ function frame() {
   const dt = Math.min(0.05, klok.getDelta());
   const t = klok.elapsedTime;
   if (camTween) {
-    camTween.t += dt / camTween.duur;
+    // op echte tijd, zodat een trage of verborgen tab de camera niet ophoudt
+    camTween.t = (performance.now() - camTween.start) / 1000 / camTween.duur;
     const f = ease(Math.min(1, camTween.t));
     camera.position.lerpVectors(camTween.van, camTween.naar, f);
     camDoel.lerpVectors(camTween.dVan, camTween.dNaar, f);
@@ -1334,7 +1350,7 @@ bijTaalwissel(() => { vertaalVast(); filmHerteken?.(); vernieuwIconen(bord); if 
 startOnline();
 // handig voor testen in de console
 Object.assign(window, { spel: () => s, testGooi: gooi, dobbelsteen: dobbel, testWijk: wijkProject, testKennis: kennisDuel });
-await uitlegFilm();
+if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();
 const keuze = await instelScherm();
 s = nieuwSpel(keuze.namen, keuze.beurten, keuze.bots);
