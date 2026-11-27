@@ -1,0 +1,24 @@
+{
+  "name": "corpopoly-2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4174 --strictPort",
+    "kenney": "node scripts/kenney.mjs",
+    "sim": "rolldown scripts/sim.ts --platform node --format esm --file node_modules/.cache/sim.mjs > /dev/null && node node_modules/.cache/sim.mjs"
+  },
+  "dependencies": {
+    "@types/qrcode": "^1.5.6",
+    "firebase": "^13.4.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

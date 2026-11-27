@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Corpopoly 2.0 · prototype</title>
+  <link rel="icon" href="./assets/logo/grow-icoon-wit.png" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="ui">
+    <header class="topbar">
+      <img class="logo" src="./assets/logo/corpopoly-logo.png" alt="Corpopoly" />
+      <span class="badge">2.0 prototype</span>
+      <button class="tempo taalknop" id="taalKnop"></button>
+      <div class="ronde" id="ronde"></div>
+      <button class="tempo" id="tempo" hidden></button>
+      <button class="tempo meedoenknop" id="meedoenKnop" hidden>Meedoen</button>
+      <img class="grow" src="./assets/logo/grow-wit.png" alt="Zig Grow" />
+    </header>
+    <aside class="teams" id="teams" aria-live="polite"></aside>
+    <section class="beurt" id="beurt"></section>
+    <section class="kaart verborgen direct" id="kaart" role="dialog" aria-modal="false" aria-labelledby="kaartTitel"></section>
+    <details class="legenda" id="legenda" open>
+      <summary>Uitleg</summary>
+      <h3>In het teampaneel</h3>
+      <ul>
+        <li><i class="sym budget">€</i><span><b>Budget</b>: geld om keuzes te betalen. Sta je rood, dan kost dat punten.</span></li>
+        <li><span class="schaal"><i class="lb lb-A">A</i><i class="lb lb-B">B</i><i class="lb lb-C">C</i><i class="lb lb-D">D</i><i class="lb lb-E">E</i><i class="lb lb-F">F</i><i class="lb lb-G">G</i></span><span><b>Energielabels</b> van je drie complexen. Groen (A) is zuinig, rood (G) is onzuinig. Een oranje stip: achterstallig onderhoud.</span></li>
+        <li><i class="sym zwak"></i><span><b>Stippellijn</b>: je zwakste pijler. Die telt dubbel mee in je score.</span></li>
+      </ul>
+      <h3>Op het bord</h3>
+      <ul>
+        <li><i class="sym vak-start">S</i><span><b>Start en Halfjaar</b>: huur ontvangen, onderhoud betalen en investeren.</span></li>
+        <li><i class="sym vak-kennis"></i><span><b>Kennisduel</b>: goed antwoord? Je pakt 1 budget af van de koploper.</span></li>
+        <li><i class="sym vak-wijk"></i><span><b>Wijkproject</b>: alle teams kiezen samen: meebetalen of niet.</span></li>
+      </ul>
+      <h3>In de wijk</h3>
+      <ul>
+        <li><i class="sym steiger"></i><span><b>Steiger</b>: achterstallig onderhoud. Kost geld bij elke ronde langs Start.</span></li>
+        <li><i class="sym zon"></i><span><b>Zonnepanelen</b>: energielabel A of B.</span></li>
+        <li><i class="sym rook"></i><span><b>Rook</b>: slecht label (E, F of G).</span></li>
+        <li><i class="sym mens"></i><span><b>Bewoners buiten</b>: hoe meer, hoe tevredener.</span></li>
+      </ul>
+    </details>
+    <div class="toast" id="toast" aria-live="assertive"></div>
+    <div class="film" id="film" aria-live="polite"></div>
+    <div class="onthulling" id="onthulling" aria-live="polite"></div>
+    <div class="scherm meedoen" id="meedoen"></div>
+    <div class="scherm" id="scherm" role="dialog" aria-modal="true"></div>
+  </div>
+  <script type="module" src="./src/start.ts"></script>
+</body>
+</html>

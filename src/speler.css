@@ -1,0 +1,39 @@
+@font-face { font-family: 'Poppins'; font-weight: 400; src: url('/assets/fonts/poppins-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Poppins'; font-weight: 600; src: url('/assets/fonts/poppins-latin-600-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Poppins'; font-weight: 700; src: url('/assets/fonts/poppins-latin-700-normal.woff2') format('woff2'); font-display: swap; }
+:root { --blue: #1F5AFF; --orange: #FF9000; --navy: #152330; --tint: #EAF0FF; --line: #D6E0FF; --grey: #595959; --pos: #1E8A4C; --neg: #C8372D; }
+* { box-sizing: border-box; }
+body.speler { margin: 0; min-height: 100vh; background: #EAF0FF; font-family: 'Poppins', system-ui, sans-serif; color: var(--navy); overflow: auto; }
+#app { max-width: 520px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+h1 { margin: 0 0 4px; color: var(--blue); font-size: 26px; }
+h2 { margin: 4px 0; font-size: 20px; line-height: 1.25; }
+.blok, .kaart { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 4px 16px rgba(21,35,48,.08); }
+.klein { color: var(--grey); font-size: 14px; }
+.stip { width: 12px; height: 12px; border-radius: 50%; background: var(--team); display: inline-block; flex: none; }
+.teamkeuze { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.teamkeuze button { display: flex; align-items: center; gap: 12px; font: inherit; font-size: 18px; font-weight: 600; text-align: left; padding: 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--tint); color: var(--navy); border-left: 8px solid var(--team); }
+.kop { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 18px; padding: 12px 16px; border-left: 8px solid var(--team); font-size: 18px; }
+.kop > div:first-child { display: flex; align-items: center; gap: 10px; }
+.kop .score { font-size: 26px; font-weight: 700; color: var(--blue); }
+.pijlers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pijlers > div { background: #fff; border-radius: 12px; text-align: center; padding: 6px 0; font-size: 12px; }
+.pijlers span { display: block; color: var(--grey); }
+.pijlers b { font-size: 18px; }
+.neg { color: var(--neg); }
+.regel { display: flex; justify-content: space-between; font-size: 14px; background: #fff; border-radius: 12px; padding: 8px 12px; }
+.afspraak { font-size: 13px; color: var(--grey); margin: 0 4px; }
+.kaart img { width: 100%; max-width: 260px; aspect-ratio: 1; border-radius: 14px; display: block; margin: 0 auto 10px; }
+.kaart .soort { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--blue); }
+.kaart p { line-height: 1.5; }
+.knoppen { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.knoppen button { font: inherit; text-align: left; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--tint); color: var(--navy); display: flex; flex-direction: column; gap: 3px; }
+.knoppen button b { color: var(--blue); font-size: 17px; }
+.knoppen button span { font-size: 13px; color: var(--grey); }
+.knoppen button:active { transform: scale(.98); }
+.knoppen button:disabled { opacity: .45; }
+.knoppen button[data-v="gooi"], .knoppen button[data-v="ok"], .knoppen button[data-v="klaar"] { background: var(--orange); border-color: var(--orange); align-items: center; }
+.knoppen button[data-v="gooi"] b, .knoppen button[data-v="ok"] b, .knoppen button[data-v="klaar"] b { color: var(--navy); }
+.wacht { border-left: 8px solid var(--team); }
+.wacht .kaart { box-shadow: none; padding: 8px 0 0; }
+.wacht .kaart img { max-width: 140px; }
+.kaart p.uitkomst { background: var(--tint); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
