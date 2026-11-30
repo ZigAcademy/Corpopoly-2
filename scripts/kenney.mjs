@@ -64,15 +64,6 @@ for (const [pack, filter] of Object.entries(PACKS)) {
     for (const v of varianten) copyFileSync(join(varDir, v), join(doel, 'Textures', v));
     files.push(...varianten.map((v) => 'Textures/' + v));
   }
-  // voorbeeldplaatjes (Previews/*.png) voor de poppetjeskiezer; niet in het manifest
-  const prevDir = join(dirname(dirname(glbDir)), 'Previews');
-  if (pack === 'mini-characters' && existsSync(prevDir)) {
-    mkdirSync(join(doel, 'previews'), { recursive: true });
-    for (const f of files.filter((x) => x.endsWith('.glb'))) {
-      const png = f.replace(/\.glb$/, '.png');
-      if (existsSync(join(prevDir, png))) copyFileSync(join(prevDir, png), join(doel, 'previews', png));
-    }
-  }
   manifest[pack] = files;
   console.log(`+ ${pack}: ${files.length} modellen (${basename(zip)})`);
   rmSync(tmp, { recursive: true, force: true });

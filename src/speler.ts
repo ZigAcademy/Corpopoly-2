@@ -4,7 +4,7 @@
  */
 import './speler.css';
 import { verbind, volgStaat, meldAan, stuurActie, type Staat2, type Vraag } from './net';
-import { FIGUREN, figuurPlaatje } from './figuren';
+import { FIGUREN, figuurPlaatje, schoneNaam } from './figuren';
 
 const params = new URLSearchParams(location.search);
 const kamer = (params.get('kamer') ?? '').toUpperCase();
@@ -14,6 +14,9 @@ let staat: Staat2 | null = null;
 let verstuurd: string | null = null;
 /** staat de poppetjeskiezer open (tijdens het spel dichtgeklapt) */
 let figuurOpen = false;
+/** naam die de speler aan het typen is (blijft staan als het scherm ververst) */
+let naamConcept: string | null = null;
+let naamFocus = false;
 
 const PIJLERS: [string, string, string][] = [['sat', 'Tevr.', 'Satisf.'], ['fin', 'Fin.', 'Fin.'], ['comp', 'Compl.', 'Compl.'], ['dur', 'Duurz.', 'Sustain.']];
 /** De telefoon volgt de taal van het grote scherm; tot die bekend is, de taal van de browser. */
@@ -54,8 +57,9 @@ function teken() {
     <div class="pijlers">${PIJLERS.map(([k, n, ne]) => `<div><span>${tl(n, ne)}</span><b class="${(t.pijlers[k] ?? 0) < 0 ? 'neg' : ''}">${teller(t.pijlers[k] ?? 0)}</b></div>`).join('')}</div>
     <div class="regel"><span>Budget <b class="${t.geld < 0 ? 'neg' : ''}">${t.geld}</b></span><span>Labels <b>${esc(t.labels)}</b></span><span>${tl('Beurt', 'Turn')} ${t.beurten}/${staat.beurtenPerTeam}</span></div>
     <p class="afspraak">${tl('Afspraak', 'Agreement')}: ${esc(t.afspraak)}</p>
-    ${figuurBlok(t.figuur ?? '', staat.fase === 'menu' || figuurOpen)}
-    ${staat.fase === 'menu' ? `<section class="blok"><p>${tl('Wacht op de spelleider…', 'Waiting for the game leader…')}</p></section>`
+    ${staat.fase === 'instellen' ? naamBlok(t.naam) : ''}
+    ${figuurBlok(t.figuur ?? '', staat.fase === 'instellen' || staat.fase === 'menu' || figuurOpen)}
+    ${staat.fase === 'menu' || staat.fase === 'instellen' ? `<section class="blok"><p>${tl('Wacht op de spelleider…', 'Waiting for the game leader…')}</p></section>`
       : staat.fase === 'uitslag' ? `<section class="blok"><h2>${tl('Het spel is afgelopen', 'The game is over')}</h2><p>${tl('Kijk op het grote scherm voor de uitslag en de nabespreking.', 'Look at the big screen for the results and the debrief.')}</p></section>`
       : voorMij ? kaart(v!, true)
       : verstuurd && v && v.token === verstuurd ? `<section class="blok"><p>${tl('Je keuze is verstuurd. Kijk op het grote scherm.', 'Your choice has been sent. Look at the big screen.')}</p></section>`
@@ -67,6 +71,23 @@ function teken() {
     figuurOpen = false;
     b.classList.add('aan');
   }));
+  const ni = app.querySelector<HTMLInputElement>('#teamnaam');
+  if (ni) {
+    ni.oninput = () => { naamConcept = ni.value; };
+    ni.onfocus = () => { naamFocus = true; };
+    ni.onblur = () => { naamFocus = false; };
+    if (naamFocus) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); }
+  }
+  const nf = app.querySelector<HTMLFormElement>('#naamform');
+  if (nf) nf.onsubmit = (e) => {
+    e.preventDefault();
+    const n = schoneNaam(naamConcept ?? '');
+    if (n) stuurActie(kamer, { team: mijnTeam!, token: 'naam', v: n });
+    naamConcept = null;
+    naamFocus = false;
+    ni?.blur();
+    if (navigator.vibrate) navigator.vibrate(30);
+  };
   const fk = app.querySelector<HTMLButtonElement>('#figuurOpen');
   if (fk) fk.onclick = () => { figuurOpen = !figuurOpen; teken(); };
   app.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => (b.onclick = () => {
@@ -76,6 +97,12 @@ function teken() {
     if (navigator.vibrate) navigator.vibrate(30);
     teken();
   }));
+}
+
+/** Teamnaam aanpassen (voor het spel begint). */
+function naamBlok(huidig: string): string {
+  return `<form class="blok" id="naamform"><h2>${tl('Jullie teamnaam', 'Your team name')}</h2>
+    <div class="naamrij"><input id="teamnaam" maxlength="30" autocomplete="off" value="${esc(naamConcept ?? huidig)}" aria-label="${tl('Teamnaam', 'Team name')}" /><button type="submit">${tl('Opslaan', 'Save')}</button></div></form>`;
 }
 
 /** Poppetje kiezen: open in het menu, tijdens het spel achter een knop. */

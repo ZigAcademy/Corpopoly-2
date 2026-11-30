@@ -6,5 +6,8 @@ export const FIGUREN = [
   'character-male-g', 'character-worker', 'character-robot', 'character-alien', 'character-knight',
 ];
 
-/** Voorbeeldplaatje van een poppetje (Kenney-preview). */
-export const figuurPlaatje = (f: string) => `./kenney/mini-characters/previews/${f}.png`;
+/** Plaatje van een poppetje (zelf gerenderd uit het 3D-model, 256 px). */
+export const figuurPlaatje = (f: string) => `./figuren/${f}.webp`;
+
+/** Teamnaam van een speler opschonen. */
+export const schoneNaam = (x: string) => x.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
