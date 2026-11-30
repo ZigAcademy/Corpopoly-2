@@ -27,7 +27,7 @@ CORRECTIES = {
     },
     'D': {
         'x': lambda x: x.replace('Zes huurders weigeren', 'Negen huurders weigeren'),
-        'opties': {0: {'l': 'Overtuigen met compensatie', 'e': 'Bewoners tegemoetkomen tot er genoeg instemming is, duur.'}},
+        'opties': {0: {'l': 'Overtuigen met compensatie', 'e': 'Bewoners tegemoetkomen tot er genoeg instemming is, duur.'}, 2: {'u': lambda u: u.replace('De zes weigerende huurders', 'De negen weigerende huurders')}},
         'notitie': 'D: zes van de 24 weigeraars betekent 75% instemming, dus boven de 70%. Nu negen weigeraars (62,5%), zodat het dilemma klopt. Optie A heet nu "Overtuigen met compensatie".',
     },
     'J7': {
@@ -45,7 +45,7 @@ CORRECTIES = {
         'notitie': 'N1: taalfout hersteld. Doorspoelen en desinfecteren is een gangbare eerste maatregel; die optie kreeg Compliance −1 en krijgt nu +1, met een risico dat de legionella terugkomt.',
     },
     'N8': {
-        'opties': {2: {'l': 'Winst terugvorderen, contract laten doorlopen'}},
+        'opties': {2: {'l': 'Winst terugvorderen, contract laten doorlopen', 'u': lambda u: u.replace('Een boete is een zwak signaal', 'Alleen de winst terugvorderen is een zwak signaal')}},
         'sp': lambda sp: sp.replace('maar een boete int direct geld', 'maar terugvorderen levert direct geld op'),
         'notitie': 'N8: een verhuurder kan zelf geen boete opleggen. Optie C is nu "Winst terugvorderen, contract laten doorlopen".',
     },
@@ -55,11 +55,11 @@ CORRECTIES_EN = {
     'S': {'opties': {1: {'e': 'Borrow with a WSW guarantee.'}}},
     'SE5': {'x': lambda x: x.replace('The Authority tightens supervision across the sector.', 'The Housing Associations Authority (Aw) tightens supervision of all housing associations.')},
     'D': {'x': lambda x: x.replace('Six tenants refuse', 'Nine tenants refuse'),
-          'opties': {0: {'l': 'Win them over with compensation', 'e': 'Meet residents halfway until enough agree, costly.'}}},
+          'opties': {0: {'l': 'Win them over with compensation', 'e': 'Meet residents halfway until enough agree, costly.'}, 2: {'u': lambda u: u.replace('The six refusing tenants', 'The nine refusing tenants')}}},
     'J7': {'x': lambda x: x.replace("It's 1 July: inflation", "It's spring: inflation").replace('must be set', 'must be proposed')},
     'C3': {'t': 'New sustainability reporting rules', 'x': lambda x: x.replace('requires a sustainability report immediately', 'will soon require a sustainability report')},
     'N1': {'x': lambda x: x.replace('Evacuating is drastic', 'A full clean-up is drastic'), 'opties': {1: {'l': 'Flush and disinfect, with follow-up tests'}}},
-    'N8': {'opties': {2: {'l': 'Reclaim the profit, let the lease continue'}},
+    'N8': {'opties': {2: {'l': 'Reclaim the profit, let the lease continue', 'u': lambda u: u.replace('A fine is a weak signal', 'Only reclaiming the profit is a weak signal')}},
            'sp': lambda sp: sp.replace('but a fine collects money right away', 'but reclaiming the profit brings in money right away')},
 }
 
@@ -89,6 +89,7 @@ def engels(cid):
             oc = c.get('opties', {}).get(i, {})
             opt = {'titel': re.sub(r'^[A-D] · ', '', oc.get('l', o['l'])), 'tekst': oc.get('e', o['e'])}
             u = ' '.join(v for v in (o.get('mx') or {}).values() if v)
+            if 'u' in oc: u = oc['u'](u)
             if u: opt['uitleg'] = u
             e['opties'].append(opt)
     return e
@@ -178,6 +179,7 @@ def zet_om(t, soort):
             e['label'] = min(2, fx['dur'])
         opt = {'titel': label, 'tekst': oc.get('e', o['e']), 'effect': e}
         uitleg = ' '.join(v for v in (o.get('mx') or {}).values() if v)
+        if 'u' in oc: uitleg = oc['u'](uitleg)
         if uitleg: opt['uitleg'] = uitleg
         # addertje
         sleutel = (cid, i)

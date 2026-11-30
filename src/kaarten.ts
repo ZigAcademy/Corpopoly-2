@@ -286,7 +286,7 @@ export const KAARTEN_V1: Kaart[] = [
      },
      "geld": 2
     },
-    "uitleg": "Zonder isolatie en zonnepanelen blijven de energielabels laag. De zes weigerende huurders krijgen hun zin.",
+    "uitleg": "Zonder isolatie en zonnepanelen blijven de energielabels laag. De negen weigerende huurders krijgen hun zin.",
     "risico": {
      "kans": 0.5,
      "vervolg": "energiearmoede",
@@ -314,7 +314,7 @@ export const KAARTEN_V1: Kaart[] = [
     {
      "titel": "Cancel the project",
      "tekst": "Save money, labels stay low.",
-     "uitleg": "Without insulation and solar panels, energy labels stay low. The six refusing tenants get their way."
+     "uitleg": "Without insulation and solar panels, energy labels stay low. The nine refusing tenants get their way."
     }
    ]
   }
@@ -2191,7 +2191,7 @@ export const KAARTEN_V1: Kaart[] = [
       "comp": -1
      }
     },
-    "uitleg": "Een boete is een zwak signaal tegen winstgevende onderverhuur."
+    "uitleg": "Alleen de winst terugvorderen is een zwak signaal tegen winstgevende onderverhuur."
    }
   ],
   "spanning": "Een streng signaal versus coulance. Ontbinden voorkomt herhaling door anderen, maar terugvorderen levert direct geld op zonder de huurder op straat te zetten.",
@@ -2213,7 +2213,7 @@ export const KAARTEN_V1: Kaart[] = [
     {
      "titel": "Reclaim the profit, let the lease continue",
      "tekst": "Quick cash, a weak signal.",
-     "uitleg": "A fine is a weak signal against profitable sub-letting."
+     "uitleg": "Only reclaiming the profit is a weak signal against profitable sub-letting."
     }
    ]
   }
