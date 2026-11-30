@@ -48,3 +48,15 @@ h2 { margin: 4px 0; font-size: 20px; line-height: 1.25; }
 .naamrij input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--tint); color: var(--navy); }
 .naamrij input:focus { outline: 3px solid var(--blue); }
 .naamrij button { font: inherit; font-weight: 600; padding: 0 16px; border-radius: 12px; border: 0; background: var(--orange); color: var(--navy); }
+/* laptop: een team kijkt samen mee, dus breder en groter */
+@media (min-width: 900px) {
+  #app { max-width: 880px; padding: 28px 24px; gap: 16px; }
+  h1 { font-size: 32px; } h2 { font-size: 26px; }
+  .kaart p, .blok p { font-size: 18px; }
+  .kaart img { max-width: 320px; }
+  .knoppen button b { font-size: 20px; } .knoppen button span { font-size: 15px; }
+  .pijlers > div { font-size: 14px; } .pijlers b { font-size: 24px; }
+  .regel { font-size: 16px; } .afspraak { font-size: 15px; }
+  .figuren { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .kop { font-size: 22px; } .kop .score { font-size: 32px; }
+}

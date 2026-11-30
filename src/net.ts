@@ -54,7 +54,7 @@ export interface Staat2 {
   teams: TeamSamenvatting[];
   vraag: Vraag | null;
   melding?: string;
-  /** taal van het hoofdscherm; de telefoon volgt die */
+  /** taal van het hoofdscherm; de teamlaptops volgen die */
   taal?: 'nl' | 'en';
   bij: number;
 }

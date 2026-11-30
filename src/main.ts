@@ -450,7 +450,7 @@ function schud<T>(a: T[]): T[] {
 /** Wacht op een klik op een van de knoppen met `selector`; geeft de data-waarde terug. */
 /**
  * Wacht op een klik op een van de knoppen met `selector`; geeft de data-waarde terug.
- * De vraag gaat ook naar de telefoons: `wie` is het team dat mag kiezen (-1 = elk team voor zichzelf,
+ * De vraag gaat ook naar de teamlaptops: `wie` is het team dat mag kiezen (-1 = elk team voor zichzelf,
  * -2 = alleen het hoofdscherm). Standaard: het team dat aan zet is, of alleen het hoofdscherm bij een menu.
  */
 function wachtOpKeuze(el: HTMLElement, selector: string, wie?: number): Promise<string> {
@@ -479,7 +479,7 @@ function vraagUit(token: string, el: HTMLElement, selector: string, wie: number)
     return { v: b.dataset.v ?? '', label: ((kosten ? `${kosten} · ` : '') + (kop?.textContent ?? b.textContent ?? '')).trim(), ...(sub ? { sub } : {}), uit: b.disabled };
   });
   const img = el.querySelector<HTMLImageElement>('.kaart-beeld');
-  // na een keuze: toon de uitkomst (gekozen optie, effecten, uitleg) op de telefoon
+  // na een keuze: toon de uitkomst (gekozen optie, effecten, uitleg) op de teamlaptop
   const uitkomst = el.querySelector<HTMLElement>('.uitkomst');
   const uitkomstTekst = uitkomst ? [...uitkomst.children].filter((c) => c.tagName !== 'BUTTON').map((c) => (c as HTMLElement).innerText.trim()).filter(Boolean).join('\n') : '';
   return {
@@ -516,7 +516,7 @@ function publiceerStaat() {
 }
 const eindScoreOfScore = (t: Team) => (document.getElementById('opnieuw') ? eindScore(t) : score(t));
 
-/** Tijdens 'Teams instellen' gaan naam- en poppetjeskeuzes van telefoons naar het instelscherm. */
+/** Tijdens 'Teams instellen' gaan naam- en poppetjeskeuzes van de teamlaptops naar het instelscherm. */
 let instelHook: ((a: Actie) => void) | null = null;
 
 function verwerkActie(a: Actie) {
@@ -553,13 +553,13 @@ async function startOnline() {
 async function meedoenBlok(): Promise<string> {
   const qr = await QRCode.toDataURL(joinLink(), { margin: 1, width: 360, color: { dark: '#152330', light: '#ffffff' } });
   return `<div class="meedoen-blok"><img class="qr" src="${qr}" alt="${tl('QR-code om mee te doen', 'QR code to join')}" />
-    <div><div class="kamercode">${kamer}</div><p>${tl('Scan de code, of ga naar', 'Scan the code, or go to')}<br><b class="link">${esc(joinLink())}</b></p>
+    <div><div class="kamercode">${kamer}</div><p>${tl('Open op de laptop van jullie team', 'On your team laptop, open')}<br><b class="link">${esc(joinLink())}</b><br><small>${tl('of scan de code', 'or scan the code')}</small></p>
     <ul class="verbonden">${s.teams.map((t, i) => `<li style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} <span>${t.bot ? 'computer' : spelersPerTeam[i] ? `${spelersPerTeam[i]} ${tl('verbonden', 'connected')}` : tl('nog niemand', 'nobody yet')}</span></li>`).join('')}</ul></div></div>`;
 }
 async function tekenMeedoen() {
   const el = $('meedoen');
   if (!el.classList.contains('zicht')) return;
-  el.innerHTML = `<div class="scherm-kaart"><h2>${tl('Meedoen met je telefoon', 'Join with your phone')}</h2>${await meedoenBlok()}<div class="acties"><button class="cta" id="meedoenSluit">${tl('Sluiten', 'Close')}</button></div></div>`;
+  el.innerHTML = `<div class="scherm-kaart"><h2>${tl('Meedoen met jullie laptop', 'Join with your laptop')}</h2>${await meedoenBlok()}<div class="acties"><button class="cta" id="meedoenSluit">${tl('Sluiten', 'Close')}</button></div></div>`;
   $('meedoenSluit').onclick = () => el.classList.remove('zicht');
 }
 
@@ -789,7 +789,7 @@ async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots:
     const standaard = namen[i] === standaardNamen()[i] || STANDAARD_NAMEN.includes(namen[i]) || (oud != null && namen[i] === PERSONAS[oud].naam);
     if (standaard) namen[i] = p == null ? standaardNamen()[i] : PERSONAS[p].naam;
   };
-  // telefoons zien de teams zoals ze nu zijn ingesteld en kunnen zelf naam en poppetje kiezen
+  // teamlaptops zien de teams zoals ze nu zijn ingesteld en kunnen zelf naam en poppetje kiezen
   instelHook = (a) => {
     if (a.team >= aantal || wie[a.team] != null) return;
     if (a.token === 'figuur') {
@@ -808,14 +808,14 @@ async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots:
     publiceerStaat();
   };
   const teken = () => {
-    // focus en cursor in een naamveld bewaren als een telefoon iets verandert terwijl de begeleider typt
+    // focus en cursor in een naamveld bewaren als een team iets verandert terwijl de begeleider typt
     const actief = document.activeElement as HTMLInputElement | null;
     const focusI = actief?.matches?.('.teamrij input') ? actief.dataset.i : null;
     const cursor = focusI != null ? actief!.selectionStart : null;
     el.querySelector('.scherm-kaart')!.innerHTML = `
       ${taalKnoppen()}
       <h1>${tl('Teams instellen', 'Set up teams')}</h1>
-      ${online ? `<div class="zelfkiezen"><div><h2>${tl('Laat de teams zelf kiezen', 'Let the teams choose')}</h2><p>${tl('Scan de code met een telefoon of laptop. Elk team kiest daar zijn eigen naam en poppetje. Je ziet het hier meteen verschijnen.', 'Scan the code with a phone or laptop. Each team picks its own name and character there. You will see it appear here right away.')}</p></div><div id="instelMeedoen"></div></div>` : ''}
+      ${online ? `<div class="zelfkiezen"><div><h2>${tl('Laat de teams zelf kiezen', 'Let the teams choose')}</h2><p>${tl('Elk team opent de link op een eigen laptop, zodat het hele team meekijkt. Daar kiest het team zijn naam en poppetje. Je ziet het hier meteen verschijnen.', 'Each team opens the link on its own laptop, so the whole team can see. There the team picks its name and character. You will see it appear here right away.')}</p></div><div id="instelMeedoen"></div></div>` : ''}
       <div class="instel">
         <div><h2>${tl('Aantal teams', 'Number of teams')}</h2><div class="knoppenrij">${[2, 3, 4].map((n) => `<button class="kies ${n === aantal ? 'aan' : ''}" data-aantal="${n}">${n}</button>`).join('')}</div></div>
         <div><h2>${tl('Speelduur', 'Game length')}</h2><div class="knoppenrij">${[[6, tl('Kort', 'Short')], [9, tl('Gemiddeld', 'Medium')], [12, tl('Lang', 'Long')]].map(([n, l]) => `<button class="kies ${n === beurten ? 'aan' : ''}" data-beurten="${n}">${l}<small>${n} ${tl('beurten per team', 'turns per team')}</small></button>`).join('')}</div></div>
@@ -870,7 +870,7 @@ async function afsprakenScherm() {
     <h1>${tl('Prestatieafspraken', 'Performance agreements')}</h1>
     <p class="lead">${tl(`Elk team heeft met de gemeente en de huurders één afspraak gemaakt. Haal je die aan het eind van het spel, dan krijg je +${AFSPRAAK_BONUS} punten.`, `Each team has made one agreement with the municipality and the tenants. Meet it by the end of the game and you get +${AFSPRAAK_BONUS} points.`)}</p>
     <div class="afspraken">${s.teams.map((t) => `<div class="afspraak-kaart" style="--team:${t.kleur}"><div class="wie"><span class="stip"></span>${esc(t.naam)}</div><b>${afsT(t).titel}</b><p>${afsT(t).tekst}</p></div>`).join('')}</div>
-    ${online ? `<h2>${tl('Doe mee met je telefoon', 'Join with your phone')}</h2><div id="meedoenHier">${await meedoenBlok()}</div>` : ''}
+    ${online ? `<h2>${tl('Doe mee met jullie laptop', 'Join with your laptop')}</h2><div id="meedoenHier">${await meedoenBlok()}</div>` : ''}
     <div class="acties"><button class="cta" data-v="ok">${tl('Begin!', 'Start!')}</button></div>`);
   const ververs = setInterval(async () => { const h = document.getElementById('meedoenHier'); if (h) h.innerHTML = await meedoenBlok(); else clearInterval(ververs); }, 2000);
   await wachtOpKeuze(el, 'button');

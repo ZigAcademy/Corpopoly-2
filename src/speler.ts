@@ -1,5 +1,5 @@
 /**
- * Spelerscherm (telefoon of laptop): openen via de link met ?kamer=CODE.
+ * Spelerscherm voor een team (meestal een laptop waar het hele team op meekijkt): openen via de link met ?kamer=CODE.
  * Je kiest je team, ziet je eigen stand, en als jouw team aan zet is kies je hier.
  */
 import './speler.css';
@@ -19,7 +19,7 @@ let naamConcept: string | null = null;
 let naamFocus = false;
 
 const PIJLERS: [string, string, string][] = [['sat', 'Tevr.', 'Satisf.'], ['fin', 'Fin.', 'Fin.'], ['comp', 'Compl.', 'Compl.'], ['dur', 'Duurz.', 'Sustain.']];
-/** De telefoon volgt de taal van het grote scherm; tot die bekend is, de taal van de browser. */
+/** Het spelerscherm volgt de taal van het grote scherm; tot die bekend is, de taal van de browser. */
 const tl = (nl: string, en: string) => ((staat?.taal ?? (navigator.language.startsWith('nl') ? 'nl' : 'en')) === 'en' ? en : nl);
 const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const teller = (v: number) => (v > 0 ? `+${v}` : `${v}`);
@@ -29,7 +29,7 @@ document.body.innerHTML = `<main id="app" aria-live="polite"></main>`;
 const app = document.getElementById('app')!;
 
 function teken() {
-  if (!kamer) { app.innerHTML = `<section class="blok"><h1>Corpopoly 2.0</h1><p>${tl('Open de link van de spelleider, of scan de QR-code op het grote scherm.', 'Open the link from the game leader, or scan the QR code on the big screen.')}</p></section>`; return; }
+  if (!kamer) { app.innerHTML = `<section class="blok"><h1>Corpopoly 2.0</h1><p>${tl('Open de link van de spelleider op de laptop van jullie team.', 'Open the link from the game leader on your team laptop.')}</p></section>`; return; }
   if (!staat) { app.innerHTML = `<section class="blok"><h1>${tl('Kamer', 'Room')} ${esc(kamer)}</h1><p>${tl('Verbinden…', 'Connecting…')}</p><p class="klein">${tl('Lukt het niet? Controleer de kamercode op het grote scherm.', 'Not working? Check the room code on the big screen.')}</p></section>`; return; }
 
   // team kiezen
