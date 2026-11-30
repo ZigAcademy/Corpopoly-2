@@ -4,6 +4,7 @@
  */
 import './speler.css';
 import { verbind, volgStaat, meldAan, stuurActie, type Staat2, type Vraag } from './net';
+import { FIGUREN, figuurPlaatje } from './figuren';
 
 const params = new URLSearchParams(location.search);
 const kamer = (params.get('kamer') ?? '').toUpperCase();
@@ -11,6 +12,8 @@ const opslagSleutel = `corpopoly2-team-${kamer}`;
 let mijnTeam: number | null = (() => { try { const v = localStorage.getItem(opslagSleutel); return v == null ? null : Number(v); } catch { return null; } })();
 let staat: Staat2 | null = null;
 let verstuurd: string | null = null;
+/** staat de poppetjeskiezer open (tijdens het spel dichtgeklapt) */
+let figuurOpen = false;
 
 const PIJLERS: [string, string, string][] = [['sat', 'Tevr.', 'Satisf.'], ['fin', 'Fin.', 'Fin.'], ['comp', 'Compl.', 'Compl.'], ['dur', 'Duurz.', 'Sustain.']];
 /** De telefoon volgt de taal van het grote scherm; tot die bekend is, de taal van de browser. */
@@ -46,17 +49,26 @@ function teken() {
 
   app.innerHTML = `
     <header class="kop" style="--team:${t.kleur}">
-      <div><span class="stip"></span><b>${esc(t.naam)}</b></div><div class="score">${t.score}</div>
+      <div>${t.figuur ? `<img class="mijnfiguur" src="${figuurPlaatje(t.figuur)}" alt="" />` : '<span class="stip"></span>'}<b>${esc(t.naam)}</b></div><div class="score">${t.score}</div>
     </header>
     <div class="pijlers">${PIJLERS.map(([k, n, ne]) => `<div><span>${tl(n, ne)}</span><b class="${(t.pijlers[k] ?? 0) < 0 ? 'neg' : ''}">${teller(t.pijlers[k] ?? 0)}</b></div>`).join('')}</div>
     <div class="regel"><span>Budget <b class="${t.geld < 0 ? 'neg' : ''}">${t.geld}</b></span><span>Labels <b>${esc(t.labels)}</b></span><span>${tl('Beurt', 'Turn')} ${t.beurten}/${staat.beurtenPerTeam}</span></div>
     <p class="afspraak">${tl('Afspraak', 'Agreement')}: ${esc(t.afspraak)}</p>
+    ${figuurBlok(t.figuur ?? '', staat.fase === 'menu' || figuurOpen)}
     ${staat.fase === 'menu' ? `<section class="blok"><p>${tl('Wacht op de spelleider…', 'Waiting for the game leader…')}</p></section>`
       : staat.fase === 'uitslag' ? `<section class="blok"><h2>${tl('Het spel is afgelopen', 'The game is over')}</h2><p>${tl('Kijk op het grote scherm voor de uitslag en de nabespreking.', 'Look at the big screen for the results and the debrief.')}</p></section>`
       : voorMij ? kaart(v!, true)
       : verstuurd && v && v.token === verstuurd ? `<section class="blok"><p>${tl('Je keuze is verstuurd. Kijk op het grote scherm.', 'Your choice has been sent. Look at the big screen.')}</p></section>`
       : `<section class="blok wacht" style="--team:${actief?.kleur}"><p><b>${esc(actief?.naam ?? '')}</b> ${tl('is aan zet', 'is playing')}${actief?.bot ? ' (computer)' : ''}.</p>${v && v.titel ? kaart(v, false) : ''}</section>`}`;
 
+  app.querySelectorAll<HTMLButtonElement>('[data-figuur]').forEach((b) => (b.onclick = () => {
+    stuurActie(kamer, { team: mijnTeam!, token: 'figuur', v: `figuur-${b.dataset.figuur}` });
+    if (navigator.vibrate) navigator.vibrate(30);
+    figuurOpen = false;
+    b.classList.add('aan');
+  }));
+  const fk = app.querySelector<HTMLButtonElement>('#figuurOpen');
+  if (fk) fk.onclick = () => { figuurOpen = !figuurOpen; teken(); };
   app.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => (b.onclick = () => {
     if (!v) return;
     verstuurd = v.token;
@@ -64,6 +76,16 @@ function teken() {
     if (navigator.vibrate) navigator.vibrate(30);
     teken();
   }));
+}
+
+/** Poppetje kiezen: open in het menu, tijdens het spel achter een knop. */
+function figuurBlok(mijn: string, open: boolean): string {
+  if (!staat || mijnTeam == null) return '';
+  const bezet = new Set(staat.teams.filter((_, i) => i !== mijnTeam).map((x) => x.figuur));
+  if (!open) return `<button class="figuurwissel" id="figuurOpen">${tl('Ander poppetje kiezen', 'Choose another character')}</button>`;
+  return `<section class="blok"><h2>${tl('Kies je poppetje', 'Choose your character')}</h2>
+    <div class="figuren">${FIGUREN.map((f) => `<button data-figuur="${f}" class="${f === mijn ? 'aan' : ''}" ${bezet.has(f) ? 'disabled' : ''} aria-label="${f.replace('character-', '')}"><img src="${figuurPlaatje(f)}" alt="" /></button>`).join('')}</div>
+    ${staat.fase !== 'menu' ? `<button class="figuurwissel" id="figuurOpen">${tl('Sluiten', 'Close')}</button>` : ''}</section>`;
 }
 
 function kaart(v: Vraag, kiezen: boolean): string {

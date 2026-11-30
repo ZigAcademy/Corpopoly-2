@@ -44,6 +44,7 @@ export interface TeamSamenvatting {
   beurten: number;
   labels: string;
   afspraak: string;
+  figuur?: string;
 }
 
 export interface Staat2 {

@@ -37,3 +37,10 @@ h2 { margin: 4px 0; font-size: 20px; line-height: 1.25; }
 .wacht .kaart { box-shadow: none; padding: 8px 0 0; }
 .wacht .kaart img { max-width: 140px; }
 .kaart p.uitkomst { background: var(--tint); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.mijnfiguur { width: 40px; height: 40px; object-fit: contain; background: var(--tint); border-radius: 10px; border: 2px solid var(--team); }
+.figuren { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; margin-top: 8px; }
+.figuren button { aspect-ratio: 1; padding: 4px; border-radius: 12px; border: 2px solid var(--line); background: var(--tint); }
+.figuren button img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.figuren button.aan { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 2px var(--blue); }
+.figuren button:disabled { opacity: .3; }
+.figuurwissel { font: inherit; font-size: 14px; color: var(--blue); background: none; border: 0; text-decoration: underline; padding: 4px; align-self: flex-start; }

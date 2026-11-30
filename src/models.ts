@@ -459,11 +459,7 @@ export function tikPion(p: THREE.Object3D, dt: number) {
 }
 
 /** Pion: rond cartoonfiguurtje in teamkleur, met grote ogen. */
-const PION_FIGUUR = ['character-female-b', 'character-male-c', 'character-female-e', 'character-male-a'];
-let pionTeller = 0;
-
-export function maakPion(kleur: string): THREE.Group {
-  const naam = PION_FIGUUR[pionTeller++ % PION_FIGUUR.length];
+export function maakPion(kleur: string, naam: string): THREE.Group {
   const sleutel = kenney.has(`mini-characters/${naam}`) ? `mini-characters/${naam}` : [...kenney.keys()].find((x) => x.startsWith('mini-characters/character-'));
   // SkeletonUtils-kloon: een gewone kloon deelt het skelet en kan dan niet los bewegen
   const k = sleutel ? kloonSkelet(kenney.get(sleutel)!) : null;

@@ -13,6 +13,8 @@ export interface Moment { titel: string; keuze: string; waarde: number }
 export interface Team {
   naam: string;
   kleur: string;
+  /** Kenney-poppetje van de pion, bv. 'character-female-b' */
+  figuur: string;
   /** kwadrant op het bord (0..3) */
   wijk: number;
   pos: number;
@@ -53,11 +55,15 @@ function schud<T>(a: T[]): T[] {
   return b;
 }
 
-export function nieuwSpel(namen: string[], beurtenPerTeam: number, bots: (Stijl | null)[] = []): Staat {
+export { FIGUREN } from './figuren';
+import { FIGUREN } from './figuren';
+
+export function nieuwSpel(namen: string[], beurtenPerTeam: number, bots: (Stijl | null)[] = [], figuren: string[] = []): Staat {
   const afspraken = schud(AFSPRAKEN);
   const teams: Team[] = namen.map((naam, i) => ({
     naam,
     kleur: TEAM_COLORS[i],
+    figuur: figuren[i] ?? FIGUREN[i],
     wijk: i,
     pos: 0,
     geld: REGELS.startBudget,

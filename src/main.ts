@@ -3,10 +3,11 @@ import './style.css';
 import { vernieuwIconen, bouwBord, vakPositie, RING } from './board';
 import { ComplexView, LABELS, type ComplexStaat } from './complex';
 import { laadKenney, maakPion, pionAnim, tikPion } from './models';
+import { figuurPlaatje } from './figuren';
 import { VAKKEN, PIJLERS, COMPLEX_NAMEN, KAARTEN, INVESTERINGEN, WIJKPROJECT, AFSPRAAK_BONUS, type Kaart, type Effect, type Optie, type Investering } from './content';
 import {
   nieuwSpel, score, eindScore, zwaksteRij, trekKaart, trekKennis, kaart, doelComplex, gaatOverComplex, pasToe, langsStart, waarde,
-  magInvesteren, investeer, eindafrekening, betaalbareOpties, isBoekmoment, afspraakBehaald, koploper, STANDAARD_NAMEN, STANDAARD_NAMEN_EN, standaardNamen, type Team, type Staat,
+  magInvesteren, investeer, eindafrekening, betaalbareOpties, isBoekmoment, afspraakBehaald, koploper, STANDAARD_NAMEN, STANDAARD_NAMEN_EN, standaardNamen, FIGUREN, type Team, type Staat,
 } from './game';
 import { THEME, WORLD, TEAM_COLORS } from './theme';
 import { PERSONAS, kiesOptie, kiesInvestering, doetMeeWijk, KENNIS_GOED, type Stijl } from './bot';
@@ -89,6 +90,25 @@ function reageer(team: number, w: number) {
   pionAnim(p, w > 0 ? 'emote-yes' : 'emote-no', 3);
 }
 
+
+/** Ander poppetje voor een team: de pion wordt op dezelfde plek vervangen. */
+function wisselFiguur(team: number, figuur: string) {
+  const t = s.teams[team];
+  if (!t || !FIGUREN.includes(figuur) || s.teams.some((x, i) => i !== team && x.figuur === figuur)) return;
+  if (lopen && team === s.actief) return;
+  t.figuur = figuur;
+  const oud = pionnen[team];
+  const p = maakPion(t.kleur, figuur);
+  p.position.copy(oud.position);
+  p.rotation.copy(oud.rotation);
+  p.userData.kijk = true;
+  scene.remove(oud);
+  scene.add(p);
+  pionnen[team] = p;
+  pionAnim(p, 'emote-yes', 2);
+  publiceerStaat();
+}
+
 function pionPlek(teamIdx: number, vak: number): THREE.Vector3 {
   const p = vakPositie(vak);
   const o = [[-0.35, -0.35], [0.35, -0.35], [0.35, 0.35], [-0.35, 0.35]][teamIdx];
@@ -108,7 +128,7 @@ function bouwWijken() {
   pionnen.forEach((p) => scene.remove(p));
   views = s.teams.map((t) => t.complexen.map((c, j) => plaatsComplex(c, t.wijk, j, t.kleur)));
   pionnen = s.teams.map((t, i) => {
-    const p = maakPion(t.kleur);
+    const p = maakPion(t.kleur, t.figuur);
     p.position.copy(pionPlek(i, 0));
     p.userData.kijk = true;
     scene.add(p);
@@ -338,7 +358,7 @@ function renderTeams() {
     const zw = zwaksteRij(t);
     const ok = afspraakBehaald(t);
     return `<article class="team ${i === s.actief ? 'actief' : ''}" style="--team:${t.kleur}">
-      <header><span class="stip"></span><b title="${esc(t.naam)}">${esc(t.naam)}</b>${t.bot ? ` <span class="botlabel" title="${tl('Computertegenstander', 'Computer opponent')}">computer</span>` : spelersPerTeam[i] ? ` <span class="tellabel" title="${tl('Spelers verbonden via de link', 'Players connected via the link')}">${spelersPerTeam[i]} ${tl('verbonden', 'connected')}</span>` : ''}<span class="score" title="${tl('Score: som van de pijlers + 2 × zwakste pijler', 'Score: sum of the pillars + 2 × weakest pillar')}">${score(t)}${score(t) === max && max > 0 ? ' ★' : ''}</span></header>
+      <header><img class="teamfiguur" src="${figuurPlaatje(t.figuur)}" alt="" /><span class="naamblok"><b title="${esc(t.naam)}">${esc(t.naam)}</b>${t.bot ? ` <span class="botlabel" title="${tl('Computertegenstander', 'Computer opponent')}">computer</span>` : spelersPerTeam[i] ? ` <span class="tellabel" title="${tl('Spelers verbonden via de link', 'Players connected via the link')}">${spelersPerTeam[i]} ${tl('verbonden', 'connected')}</span>` : ''}</span><span class="score" title="${tl('Score: som van de pijlers + 2 × zwakste pijler', 'Score: sum of the pillars + 2 × weakest pillar')}">${score(t)}${score(t) === max && max > 0 ? ' ★' : ''}</span></header>
       <div class="pijlers">${PIJLERS.map((p) => `<div class="pijler ${p.key === zw ? 'zwak' : ''}" title="${pijlerNaam(p)}${p.key === zw ? tl(' (zwakste: telt dubbel mee)', ' (weakest: counts double)') : ''}">
         <span>${pijlerKort(p.key)}</span><b class="${t.pijlers[p.key] < 0 ? 'neg' : ''}">${teller(t.pijlers[p.key])}</b></div>`).join('')}</div>
       <footer>
@@ -457,7 +477,7 @@ function publiceerStaat() {
     beurtenPerTeam: s.beurtenPerTeam,
     teams: s.teams.map((t) => ({
       naam: t.naam, kleur: t.kleur, bot: !!t.bot, geld: t.geld, pijlers: { ...t.pijlers }, score: eindScoreOfScore(t), beurten: t.beurten,
-      labels: t.complexen.map((c) => LABELS[c.label]).join(''), afspraak: `${afsT(t).titel}: ${afsT(t).tekst}`,
+      labels: t.complexen.map((c) => LABELS[c.label]).join(''), afspraak: `${afsT(t).titel}: ${afsT(t).tekst}`, figuur: t.figuur,
     })),
     taal: taal(),
     vraag: huidig?.vraag ?? null,
@@ -468,6 +488,8 @@ function publiceerStaat() {
 const eindScoreOfScore = (t: Team) => (document.getElementById('opnieuw') ? eindScore(t) : score(t));
 
 function verwerkActie(a: Actie) {
+  // poppetje kiezen kan altijd (buiten de beurtvolgorde om)
+  if (a.token === 'figuur') { if (!s.teams[a.team]?.bot && a.v.startsWith('figuur-')) wisselFiguur(a.team, a.v.slice(7)); return; }
   if (!huidig || a.token !== huidig.token || huidig.wie === -2) return;
   if (s.teams[a.team]?.bot) return;
   if (huidig.wie >= 0 && a.team !== huidig.wie) return;
@@ -711,12 +733,15 @@ async function uitlegFilm() {
   await terugNaarOverzicht();
 }
 
-async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots: (Stijl | null)[] }> {
+async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots: (Stijl | null)[]; figuren: string[] }> {
   let aantal = 4;
   let beurten = 9;
   const namen = standaardNamen();
   /** per team: null = mensen, anders de index van de computertegenstander in PERSONAS */
   const wie: (number | null)[] = [null, null, null, null];
+  const figuren = FIGUREN.slice(0, 4);
+  /** van welk team staat de poppetjeskiezer open? */
+  let kiesVoor: number | null = null;
   const el = toonScherm('');
   const zetComputer = (i: number, p: number | null) => {
     const oud = wie[i];
@@ -735,17 +760,22 @@ async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots:
       </div>
       <h2>Teams</h2>
       <div class="teamrijen">${namen.slice(0, aantal).map((n, i) => `<div class="teamrij" style="--team:${TEAM_COLORS[i]}">
+        <button class="figuurknop ${kiesVoor === i ? 'open' : ''}" data-figuurvoor="${i}" title="${tl('Kies een poppetje', 'Choose a character')}" aria-label="${tl('Poppetje van team', 'Character of team')} ${i + 1}"><img src="${figuurPlaatje(figuren[i])}" alt="" /></button>
         <label><span class="stip"></span><input data-i="${i}" value="${esc(n)}" maxlength="30" aria-label="${tl('Naam team', 'Name team')} ${i + 1}" /></label>
         <select data-wie="${i}" aria-label="${tl('Wie speelt team', 'Who plays team')} ${i + 1}">
           <option value="mens" ${wie[i] == null ? 'selected' : ''}>${tl('Mensen', 'People')}</option>
           ${PERSONAS.map((p, j) => `<option value="${j}" ${wie[i] === j ? 'selected' : ''}>Computer: ${p.naam}</option>`).join('')}
         </select>
         ${wie[i] != null ? `<small class="persona">${tl(PERSONAS[wie[i]!].tekst, PERSONAS[wie[i]!].tekstEn)}</small>` : ''}
+        ${kiesVoor === i ? `<div class="figuurkeuze" role="group" aria-label="${tl('Kies een poppetje', 'Choose a character')}">${FIGUREN.map((f) => { const bezet = figuren.some((x, j) => j !== i && j < aantal && x === f); return `<button data-figuur="${f}" class="${figuren[i] === f ? 'aan' : ''}" ${bezet ? `disabled title="${tl('Al gekozen door een ander team', 'Already taken by another team')}"` : ''}><img src="${figuurPlaatje(f)}" alt="${f.replace('character-', '')}" /></button>`; }).join('')}</div>` : ''}
       </div>`).join('')}</div>
+      <p class="hint">${tl('Klik op een poppetje om het te wisselen. Spelers kunnen ook zelf kiezen op hun telefoon.', 'Click a character to change it. Players can also choose on their phone.')}</p>
       <div class="knoppenrij"><button class="kies" id="soloKnop">${tl('Ik speel alleen tegen de computer', 'I play alone against the computer')}</button></div>
       <p class="hint">${tl(`Reken op ongeveer ${Math.round((aantal * beurten * 1.8) / 5) * 5} minuten spelen. Elk team mag dan ongeveer ${beurten <= 6 ? 'één keer' : beurten <= 9 ? 'twee keer' : 'drie keer'} tussendoor investeren (langs Start of Halfjaar).`, `Expect about ${Math.round((aantal * beurten * 1.8) / 5) * 5} minutes of play. Each team gets to invest about ${beurten <= 6 ? 'once' : beurten <= 9 ? 'twice' : 'three times'} along the way (passing Start or Half year).`)}</p>
       <div class="acties"><button class="cta" id="startSpel">${tl('Start het spel', 'Start the game')}</button></div>`;
     koppelTaalKnoppen(el, () => { namen.forEach((n, i) => { if (STANDAARD_NAMEN.includes(n) || STANDAARD_NAMEN_EN.includes(n)) namen[i] = wie[i] == null ? standaardNamen()[i] : n; }); teken(); });
+    el.querySelectorAll<HTMLButtonElement>('[data-figuurvoor]').forEach((b) => (b.onclick = () => { const i = Number(b.dataset.figuurvoor); kiesVoor = kiesVoor === i ? null : i; teken(); }));
+    el.querySelectorAll<HTMLButtonElement>('[data-figuur]').forEach((b) => (b.onclick = () => { if (kiesVoor != null) figuren[kiesVoor] = b.dataset.figuur!; kiesVoor = null; teken(); }));
     el.querySelectorAll<HTMLButtonElement>('[data-aantal]').forEach((b) => (b.onclick = () => { aantal = Number(b.dataset.aantal); teken(); }));
     el.querySelectorAll<HTMLButtonElement>('[data-beurten]').forEach((b) => (b.onclick = () => { beurten = Number(b.dataset.beurten); teken(); }));
     el.querySelectorAll<HTMLInputElement>('.teamrij input').forEach((inp) => (inp.oninput = () => { namen[Number(inp.dataset.i)] = inp.value; }));
@@ -765,6 +795,7 @@ async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots:
     namen: namen.slice(0, aantal).map((n, i) => n.trim() || standaardNamen()[i]),
     beurten,
     bots: wie.slice(0, aantal).map((p) => (p == null ? null : PERSONAS[p].stijl)),
+    figuren: figuren.slice(0, aantal),
   };
 }
 
@@ -800,7 +831,7 @@ async function onthul(el: HTMLElement, klasse: string, html: string, beeld: stri
   o.classList.add('zicht');
   const groot = o.querySelector('img')!;
   await groot.decode().catch(() => undefined);
-  await new Promise<void>((r) => { const tm = setTimeout(r, versnel() ? 650 : 1600); o.onclick = () => { clearTimeout(tm); r(); }; });
+  await new Promise<void>((r) => { const tm = setTimeout(r, versnel() ? 1300 : 3200); o.onclick = () => { clearTimeout(tm); r(); }; });
   el.className = klasse + ' direct';
   el.innerHTML = html;
   const doel = el.querySelector<HTMLImageElement>('.kaart-beeld');
@@ -826,9 +857,9 @@ async function onthul(el: HTMLElement, klasse: string, html: string, beeld: stri
 /** Tempo van de computer (ms), zodat spelers kunnen meelezen. 'Snel' haalt de wachttijden flink omlaag. */
 let botSnel = (() => { try { return localStorage.getItem('corpopoly2-botsnel') === '1'; } catch { return false; } })();
 const BOT = {
-  get lezen() { return botSnel ? 1100 : 3200; },
-  get verder() { return botSnel ? 700 : 2600; },
-  get kort() { return botSnel ? 500 : 1400; },
+  get lezen() { return botSnel ? 1500 : 4000; },
+  get verder() { return botSnel ? 1000 : 3000; },
+  get kort() { return botSnel ? 600 : 1600; },
 };
 function tempoKnop() {
   const b = document.getElementById('tempo') as HTMLButtonElement | null;
@@ -844,6 +875,10 @@ function tempoKnop() {
 const actiefTeam = () => s.teams[s.actief];
 /** Laat de computer na een pauze op een knop drukken; de knop licht eerst oranje op. */
 function botKlik(el: HTMLElement, v: string, ms: number) {
+  // leestijd naar hoeveelheid tekst: ongeveer 270 woorden per minuut (snel tempo: ruim 3x zo snel)
+  const nieuw = el.querySelector<HTMLElement>('.uitkomst') ?? el;
+  const woorden = (nieuw.innerText || '').split(/\s+/).filter(Boolean).length;
+  ms = Math.min(25000, Math.max(ms, (botSnel ? 600 : 1500) + woorden * (botSnel ? 80 : 220)));
   setTimeout(() => {
     const b = el.querySelector<HTMLButtonElement>(`button[data-v="${v}"]`);
     if (!b || b.disabled) return;
@@ -1391,7 +1426,8 @@ Object.assign(window, {
     const p = pionnen[i];
     focus = true;
     if (anim) pionAnim(p, anim, 3);
-    return camNaar(p.position.clone().add(new THREE.Vector3(3.2, 2.0, 3.2)), p.position.clone().add(new THREE.Vector3(0, 0.35, 0)), 0.6);
+    const uit = new THREE.Vector3(p.position.x, 0, p.position.z).normalize().multiplyScalar(3.6).setY(1.8);
+    return camNaar(p.position.clone().add(uit), p.position.clone().add(new THREE.Vector3(0, 0.35, 0)), 0.6);
   },
   testOverzicht: terugNaarOverzicht,
   testPionnen: () => pionnen,
@@ -1399,7 +1435,7 @@ Object.assign(window, {
 if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();
 const keuze = await instelScherm();
-s = nieuwSpel(keuze.namen, keuze.beurten, keuze.bots);
+s = nieuwSpel(keuze.namen, keuze.beurten, keuze.bots, keuze.figuren);
 bouwWijken();
 renderTeams();
 tempoKnop();

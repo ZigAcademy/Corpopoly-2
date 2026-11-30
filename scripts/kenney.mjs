@@ -15,7 +15,7 @@ const PACKS = {
   'city-kit-roads': /^(road-(straight|bend|crossroad|intersection|square|end|side)|light-square|light-curved|construction-(cone|barrier|fence)|road-sign-street|dumpster|traffic-light)/,
   'city-kit-industrial': /./,
   'city-kit-commercial': /^(building-[a-n]|detail-(awning|overhang|parasol))/,
-  'mini-characters': /^character-(male-[abc]|female-[bce]|worker)/,
+  'mini-characters': /^character-(male-[a-g]|female-[a-f]|worker|robot|alien|knight)\.glb$/,
   'nature-kit': /^(tree_(default|oak|fat|cone|detailed|small|simple|tall)|plant_bush|flower_|grass|fence_simple|bed|pot_large|path_stone|lily|rock_small|mushroom)/,
   'car-kit': /^(sedan|hatchback-sports|suv|taxi|van)\.glb$/,
 };
@@ -63,6 +63,15 @@ for (const [pack, filter] of Object.entries(PACKS)) {
     mkdirSync(join(doel, 'Textures'), { recursive: true });
     for (const v of varianten) copyFileSync(join(varDir, v), join(doel, 'Textures', v));
     files.push(...varianten.map((v) => 'Textures/' + v));
+  }
+  // voorbeeldplaatjes (Previews/*.png) voor de poppetjeskiezer; niet in het manifest
+  const prevDir = join(dirname(dirname(glbDir)), 'Previews');
+  if (pack === 'mini-characters' && existsSync(prevDir)) {
+    mkdirSync(join(doel, 'previews'), { recursive: true });
+    for (const f of files.filter((x) => x.endsWith('.glb'))) {
+      const png = f.replace(/\.glb$/, '.png');
+      if (existsSync(join(prevDir, png))) copyFileSync(join(prevDir, png), join(doel, 'previews', png));
+    }
   }
   manifest[pack] = files;
   console.log(`+ ${pack}: ${files.length} modellen (${basename(zip)})`);
