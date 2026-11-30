@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as kloonSkelet } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { WORLD, LABEL_COLORS, THEME } from './theme';
 
 /* ------------------------------------------------------------------ */
@@ -8,6 +9,8 @@ import { WORLD, LABEL_COLORS, THEME } from './theme';
 /* ------------------------------------------------------------------ */
 
 const kenney = new Map<string, THREE.Object3D>();
+/** Animaties per model (de Mini Characters hebben er tientallen ingebouwd). */
+const kenneyAnim = new Map<string, THREE.AnimationClip[]>();
 /** Paletvarianten per pack (Kenney 'variation-a/b/c'). */
 const varianten = new Map<string, THREE.Texture[]>();
 
@@ -65,6 +68,7 @@ export async function laadKenney(): Promise<number> {
               }
             });
             kenney.set(`${pack}/${f.replace(/\.glb$/, '')}`, g.scene);
+            if (g.animations.length) kenneyAnim.set(`${pack}/${f.replace(/\.glb$/, '')}`, g.animations);
           })
           .catch(() => undefined),
       );
@@ -428,13 +432,41 @@ export function maakLabelBord(): { sprite: THREE.Sprite; zet: (label: string, na
   return { sprite, zet };
 }
 
+interface PionAnim { mixer: THREE.AnimationMixer; acties: Map<string, THREE.AnimationAction>; huidig: THREE.AnimationAction | null; daarna: string }
+
+/**
+ * Speel een animatie van een pion: 'idle', 'walk', 'sprint', 'jump', 'emote-yes', 'emote-no', 'interact-right'...
+ * Met `keer` speelt hij zo vaak en gaat daarna terug naar `daarna` (standaard idle).
+ */
+export function pionAnim(p: THREE.Object3D, naam: string, keer = 0, daarna = 'idle', tempo = 1) {
+  const anim = p.userData.anim as PionAnim | undefined;
+  const a = anim?.acties.get(naam);
+  if (!anim || !a) return;
+  if (anim.huidig === a && !keer) { a.timeScale = tempo; return; }
+  a.reset();
+  a.timeScale = tempo;
+  a.setLoop(THREE.LoopRepeat, keer || Infinity);
+  a.clampWhenFinished = !!keer;
+  a.play();
+  if (anim.huidig && anim.huidig !== a) a.crossFadeFrom(anim.huidig, 0.2, false);
+  anim.huidig = a;
+  anim.daarna = daarna;
+}
+
+/** Laat alle animaties van pionnen een stapje verder lopen. */
+export function tikPion(p: THREE.Object3D, dt: number) {
+  (p.userData.anim as PionAnim | undefined)?.mixer.update(dt);
+}
+
 /** Pion: rond cartoonfiguurtje in teamkleur, met grote ogen. */
 const PION_FIGUUR = ['character-female-b', 'character-male-c', 'character-female-e', 'character-male-a'];
 let pionTeller = 0;
 
 export function maakPion(kleur: string): THREE.Group {
   const naam = PION_FIGUUR[pionTeller++ % PION_FIGUUR.length];
-  const k = kenneyModel('mini-characters', new RegExp('^' + naam + '$'), /^character-(male|female)/);
+  const sleutel = kenney.has(`mini-characters/${naam}`) ? `mini-characters/${naam}` : [...kenney.keys()].find((x) => x.startsWith('mini-characters/character-'));
+  // SkeletonUtils-kloon: een gewone kloon deelt het skelet en kan dan niet los bewegen
+  const k = sleutel ? kloonSkelet(kenney.get(sleutel)!) : null;
   if (k) {
     const g = new THREE.Group();
     const voet = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.1, 28), mat(kleur));
@@ -447,6 +479,17 @@ export function maakPion(kleur: string): THREE.Group {
     fig.position.y = 0.1;
     g.add(voet, ring, fig);
     g.userData.lijf = fig;
+    g.userData.ring = ring;
+    const clips = kenneyAnim.get(sleutel!) ?? [];
+    if (clips.length) {
+      const mixer = new THREE.AnimationMixer(k);
+      const acties = new Map(clips.map((c) => [c.name, mixer.clipAction(c)]));
+      const anim: PionAnim = { mixer, acties, huidig: null, daarna: 'idle' };
+      mixer.addEventListener('finished', (e) => { if (e.action === anim.huidig) pionAnim(g, anim.daarna); });
+      g.userData.anim = anim;
+      pionAnim(g, 'idle');
+      mixer.update(Math.random() * 1.3); // niet alle pionnen tegelijk in de maat
+    }
     return g;
   }
   const g = new THREE.Group();

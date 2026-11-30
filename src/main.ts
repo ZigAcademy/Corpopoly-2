@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { vernieuwIconen, bouwBord, vakPositie, RING } from './board';
 import { ComplexView, LABELS, type ComplexStaat } from './complex';
-import { laadKenney, maakPion } from './models';
+import { laadKenney, maakPion, pionAnim, tikPion } from './models';
 import { VAKKEN, PIJLERS, COMPLEX_NAMEN, KAARTEN, INVESTERINGEN, WIJKPROJECT, AFSPRAAK_BONUS, type Kaart, type Effect, type Optie, type Investering } from './content';
 import {
   nieuwSpel, score, eindScore, zwaksteRij, trekKaart, trekKennis, kaart, doelComplex, gaatOverComplex, pasToe, langsStart, waarde,
@@ -81,6 +81,14 @@ const WIJK_MIDDEN = [[-3, -3], [3, -3], [3, 3], [-3, 3]];
 /** plekken in een wijk; de vierde is voor nieuwbouw */
 const PLEK = [[-1.35, -1.1], [1.35, -1.1], [0, 1.55], [2.2, 0.75]];
 
+/** Laat de pion van een team reageren: juichen bij winst, nee schudden bij verlies. */
+function reageer(team: number, w: number) {
+  const p = pionnen[team];
+  if (!p || w === 0) return;
+  p.userData.kijk = true;
+  pionAnim(p, w > 0 ? 'emote-yes' : 'emote-no', 3);
+}
+
 function pionPlek(teamIdx: number, vak: number): THREE.Vector3 {
   const p = vakPositie(vak);
   const o = [[-0.35, -0.35], [0.35, -0.35], [0.35, 0.35], [-0.35, 0.35]][teamIdx];
@@ -102,6 +110,7 @@ function bouwWijken() {
   pionnen = s.teams.map((t, i) => {
     const p = maakPion(t.kleur);
     p.position.copy(pionPlek(i, 0));
+    p.userData.kijk = true;
     scene.add(p);
     return p;
   });
@@ -905,6 +914,8 @@ async function loop(team: number, stappen: number) {
   lopen = true;
   const t = s.teams[team];
   const p = pionnen[team];
+  p.userData.kijk = false;
+  pionAnim(p, 'sprint', 0, 'idle', versnel() ? 1.6 : 1.1);
   for (let i = 0; i < stappen; i++) {
     const van = p.position.clone();
     t.pos = (t.pos + 1) % RING;
@@ -915,7 +926,7 @@ async function loop(team: number, stappen: number) {
       const stap = () => {
         const f = Math.min(1, (performance.now() - start) / duur);
         p.position.lerpVectors(van, naar, f);
-        p.position.y = naar.y + Math.sin(f * Math.PI) * 0.35;
+        p.position.y = naar.y;
         p.lookAt(naar.x, p.position.y, naar.z);
         if (f < 1) volgend(stap); else r();
       };
@@ -924,12 +935,15 @@ async function loop(team: number, stappen: number) {
     bord.markers[t.pos].userData.wip = 1;
     if (isBoekmoment(t.pos)) {
       boekNaam = VAKKEN[t.pos] === 'start' ? 'start' : 'halfjaar';
+      pionAnim(p, 'jump', 1, 'sprint', versnel() ? 1.6 : 1.1);
       const u = langsStart(t);
       renderTeams();
       toast(tl(`<b>${esc(t.naam)} komt langs ${boekTekst()}</b><br>Huur +${u.huur} · onderhoudslasten −${u.lasten}`, `<b>${esc(t.naam)} passes ${boekTekst()}</b><br>Rent +${u.huur} · maintenance costs −${u.lasten}`) + `${u.extra.map((x) => `<br>${x}`).join('')}<br>${tl('Aan het eind van de beurt mag je investeren.', 'At the end of the turn you may invest.')}`, 4600);
       await wacht(700);
     }
   }
+  pionAnim(p, 'idle');
+  p.userData.kijk = true;
   lopen = false;
 }
 
@@ -976,6 +990,7 @@ async function investeringsRonde(ti: number, eind: boolean) {
     }
     const res = investeer(t, inv, ci);
     dezeRonde.push(inv.id);
+    reageer(ti, 1);
     // paneel direct bijwerken, zodat het budget klopt tijdens de animatie
     const br = el.querySelector('.budgetregel b');
     if (br) br.textContent = String(t.geld);
@@ -1025,6 +1040,8 @@ async function kennisDuel(ti: number) {
   const effect: Effect = goed ? { geld: 2, pijlers: { comp: 1 } } : { geld: -1 };
   pasToe(t, effect, null);
   if (goed && rival) rival.geld -= 1;
+  reageer(ti, goed ? 1 : -1);
+  if (goed && rival) reageer(s.teams.indexOf(rival), -1);
   t.historie.push({ titel: duelNaam, keuze: goed ? tl('Goed antwoord', 'Correct answer') : tl('Fout antwoord', 'Wrong answer'), waarde: goed ? 1.5 : -0.25 });
   renderTeams();
   el.querySelector('.opties')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${goed ? '' : 'fout'}">${goed ? tl('Goed!', 'Correct!') : tl('Helaas, niet goed.', 'Sorry, that is not right.')}</div>
@@ -1075,6 +1092,7 @@ async function wijkProject() {
   });
   werkWijkBij();
   renderTeams();
+  s.teams.forEach((_, i) => reageer(i, gelukt ? 1 : -1));
   el.querySelector('.wijkkeuzes')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${gelukt ? '' : 'fout'}">${gelukt ? tl(`Gelukt! ${mee.size} van de ${s.teams.length} teams betalen mee.`, `Success! ${mee.size} of the ${s.teams.length} teams contribute.`) : tl(`Niet gelukt: maar ${mee.size} van de ${s.teams.length} teams doen mee (${nodig} nodig).`, `Not enough: only ${mee.size} of the ${s.teams.length} teams join in (${nodig} needed).`)}</div>
     <p>${gelukt ? tl('De speeltuin komt er. Iedereen Tevredenheid +2; de meebetalers ook Compliance +1 (en budget −3).', 'The playground is coming. Everyone Satisfaction +2; contributors also Compliance +1 (and budget −3).') : tl('De buurt is teleurgesteld: iedereen Tevredenheid −1.', 'The neighbourhood is disappointed: everyone Satisfaction −1.')}</p></div>`;
   el.querySelector<HTMLButtonElement>('button[data-v="klaar"]')!.outerHTML = `<button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button>`;
@@ -1093,6 +1111,7 @@ async function verwerkAddertjes(team: number, alles = false) {
     if (a.complex != null) await zoomOpComplex(team, a.complex);
     await toonKaart(k, t, a.complex);
     pasToe(t, k.effect ?? {}, a.complex);
+    reageer(team, waarde(k.effect ?? {}));
     t.historie.push({ titel: kt(k).titel, keuze: tl('Het addertje kwam terug', 'The catch came back'), waarde: waarde(k.effect ?? {}) });
     if (a.complex != null) views[team][a.complex].werkBij(true, t.pijlers.sat);
     renderTeams();
@@ -1110,6 +1129,7 @@ async function beurt(bonus = false) {
   beurtPaneel(`<div class="aanzet" style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} ${tl('is aan zet', "it's your turn")}${bonus ? ` <span class="bonus">${tl('extra beurt', 'extra turn')}</span>` : ''}</div><button id="gooi" data-v="gooi">${tl('Gooi de dobbelsteen', 'Roll the dice')}</button>`);
   if (t.bot) setTimeout(() => (document.getElementById('gooi') as HTMLButtonElement | null)?.click(), botSnel ? 400 : 1300);
   await knop('gooi');
+  pionAnim(pionnen[team], 'interact-right', 1);
   beurtPaneel(`<div class="aanzet" style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} ${tl('gooit', 'rolls')}…</div>`);
   const n = await gooi();
   beurtPaneel(`<div class="aanzet" style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} ${tl('gooit', 'rolls')} <b class="worp">${n}</b></div>`);
@@ -1138,11 +1158,13 @@ async function beurt(bonus = false) {
     await toonUitkomst(k, o, addertje, gebufferd);
     verbergKaart();
     if (focus) await terugNaarOverzicht();
+    reageer(team, waarde(o.effect));
   } else if (keuzeKaart) {
     // shock zonder keuze: raakt alle teams
     await toonKaart(keuzeKaart, t, null);
     for (const tt of keuzeKaart.sectorbreed ? s.teams : [t]) pasToe(tt, keuzeKaart.effect ?? {}, null);
     verbergKaart();
+    s.teams.forEach((tt, i) => { if (keuzeKaart.sectorbreed || tt === t) reageer(i, waarde(keuzeKaart.effect ?? {})); });
   } else if (soort === 'kans') {
     const k = trekKaart(s, 'kans');
     const ci = Math.floor(Math.random() * t.complexen.length);
@@ -1156,6 +1178,8 @@ async function beurt(bonus = false) {
     renderTeams();
     verbergKaart();
     if (focus) await terugNaarOverzicht();
+    s.teams.forEach((tt, i) => { if (k.sectorbreed || tt === t) reageer(i, waarde(k.effect ?? {})); });
+    if (rivaal && k.koploper) reageer(s.teams.indexOf(rivaal), waarde(k.koploper));
   } else if (soort === 'kennis') {
     await kennisDuel(team);
   } else if (soort === 'wijk') {
@@ -1168,6 +1192,7 @@ async function beurt(bonus = false) {
   renderTeams();
 
   if (n === 6 && !bonus) {
+    pionAnim(pionnen[team], 'jump', 3);
     toast(tl(`<b>Zes gegooid!</b><br>${esc(t.naam)} mag nog een keer.`, `<b>You rolled a six!</b><br>${esc(t.naam)} goes again.`), 2400);
     return beurt(true);
   }
@@ -1273,8 +1298,19 @@ function frame() {
     const actief = !document.body.classList.contains('menu') && s.teams[s.actief]?.pos === i;
     m.scale.setScalar(actief ? 1.08 + Math.sin(t * 4) * 0.04 : 1);
   });
+  const menuNu = document.body.classList.contains('menu');
   pionnen.forEach((p, i) => {
-    if (i === s.actief && !lopen && !document.body.classList.contains('menu')) p.position.y = 0.13 + Math.abs(Math.sin(t * 4)) * 0.12;
+    tikPion(p, dt);
+    // de ring onder de pion van het actieve team pulseert
+    const ring = p.userData.ring as THREE.Object3D | undefined;
+    if (ring) ring.scale.setScalar(i === s.actief && !menuNu ? 1.15 + Math.sin(t * 5) * 0.15 : 1);
+    // stilstaande pionnen draaien rustig naar de camera
+    if (p.userData.kijk && !(lopen && i === s.actief)) {
+      const doel = Math.atan2(camera.position.x - p.position.x, camera.position.z - p.position.z);
+      let d = doel - p.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      p.rotation.y += d * Math.min(1, dt * 4);
+    }
   });
   renderer.render(scene, camera);
   volgend(frame);
@@ -1349,7 +1385,17 @@ vertaalVast();
 bijTaalwissel(() => { vertaalVast(); filmHerteken?.(); vernieuwIconen(bord); if (!document.body.classList.contains('menu') && !document.body.classList.contains('film-aan')) renderTeams(); tempoKnop(); publiceerStaat(); });
 startOnline();
 // handig voor testen in de console
-Object.assign(window, { spel: () => s, testGooi: gooi, dobbelsteen: dobbel, testWijk: wijkProject, testKennis: kennisDuel });
+Object.assign(window, {
+  spel: () => s, testGooi: gooi, dobbelsteen: dobbel, testWijk: wijkProject, testKennis: kennisDuel,
+  testPion: (i: number, anim?: string) => {
+    const p = pionnen[i];
+    focus = true;
+    if (anim) pionAnim(p, anim, 3);
+    return camNaar(p.position.clone().add(new THREE.Vector3(3.2, 2.0, 3.2)), p.position.clone().add(new THREE.Vector3(0, 0.35, 0)), 0.6);
+  },
+  testOverzicht: terugNaarOverzicht,
+  testPionnen: () => pionnen,
+});
 if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();
 const keuze = await instelScherm();
