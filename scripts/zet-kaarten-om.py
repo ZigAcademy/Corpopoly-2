@@ -17,6 +17,14 @@ CAT.update({'S': 'veiligheid', 'S2': 'onderhoud', 'S3': 'veiligheid'})
 
 # ---------------- inhoudelijke correcties (uit de review van 1.0) ----------------
 CORRECTIES = {
+    'S': {
+        'opties': {1: {'e': 'Lenen met borging van het WSW.'}},
+        'notitie': 'S: de optietekst "Kost nu 2 munten" kwam uit 1.0 en klopte niet meer; de prijs staat al op de knop.',
+    },
+    'SE5': {
+        'x': lambda x: x.replace('De Autoriteit scherpt sectorbreed het toezicht aan.', 'De Autoriteit woningcorporaties (Aw) scherpt het toezicht op alle woningcorporaties aan.'),
+        'notitie': 'SE5: de Aw houdt toezicht op woningcorporaties; dat staat er nu letterlijk, met de volledige naam.',
+    },
     'D': {
         'x': lambda x: x.replace('Zes huurders weigeren', 'Negen huurders weigeren'),
         'opties': {0: {'l': 'Overtuigen met compensatie', 'e': 'Bewoners tegemoetkomen tot er genoeg instemming is, duur.'}},
@@ -44,6 +52,8 @@ CORRECTIES = {
 }
 
 CORRECTIES_EN = {
+    'S': {'opties': {1: {'e': 'Borrow with a WSW guarantee.'}}},
+    'SE5': {'x': lambda x: x.replace('The Authority tightens supervision across the sector.', 'The Housing Associations Authority (Aw) tightens supervision of all housing associations.')},
     'D': {'x': lambda x: x.replace('Six tenants refuse', 'Nine tenants refuse'),
           'opties': {0: {'l': 'Win them over with compensation', 'e': 'Meet residents halfway until enough agree, costly.'}}},
     'J7': {'x': lambda x: x.replace("It's 1 July: inflation", "It's spring: inflation").replace('must be set', 'must be proposed')},
@@ -228,7 +238,8 @@ for c in bron['CHANCE_NL']:
     if c.get('duel'): beeld = variant('duel', c['id'])
     elif c['id'].startswith('SE'): beeld = variant('sector', c['id'], 3)
     else: beeld = variant('kans-goed' if c.get('good') else 'kans-slecht', c['id'])
-    k = {'id': c['id'], 'soort': 'kans', 'categorie': 'kans', 'titel': c['t'], 'tekst': c['x'], 'beeld': beeld, 'effect': e}
+    corr = CORRECTIES.get(c['id'], {})
+    k = {'id': c['id'], 'soort': 'kans', 'categorie': 'kans', 'titel': corr.get('t', c['t']), 'tekst': corr['x'](c['x']) if 'x' in corr else c['x'], 'beeld': beeld, 'effect': e}
     if c.get('duel'):
         ke = {}
         tg = round((c.get('targetCoins') or 0) * 1.5)

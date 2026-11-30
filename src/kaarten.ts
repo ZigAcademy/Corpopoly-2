@@ -2,6 +2,8 @@
    pas het script aan (CORRECTIES) en draai het opnieuw.
 
    Inhoudelijke correcties ten opzichte van 1.0:
+   - S: de optietekst "Kost nu 2 munten" kwam uit 1.0 en klopte niet meer; de prijs staat al op de knop.
+   - SE5: de Aw houdt toezicht op woningcorporaties; dat staat er nu letterlijk, met de volledige naam.
    - D: zes van de 24 weigeraars betekent 75% instemming, dus boven de 70%. Nu negen weigeraars (62,5%), zodat het dilemma klopt. Optie A heet nu "Overtuigen met compensatie".
    - J7: op 1 juli gaat de huurverhoging al in; het voorstel ligt eerder bij de huurders. Nu "Het is voorjaar" en "voorgesteld".
    - C3: "per direct verplicht" is te stellig (welke organisaties onder de Europese rapportageplicht vallen, is na 2025 gewijzigd). Nu "vraagt binnenkort om".
@@ -3214,7 +3216,7 @@ export const KAARTEN_V1: Kaart[] = [
    },
    {
     "titel": "Geborgde lening (WSW)",
-    "tekst": "Kost nu 2 munten.",
+    "tekst": "Lenen met borging van het WSW.",
     "effect": {
      "geld": -6,
      "pijlers": {
@@ -3248,7 +3250,7 @@ export const KAARTEN_V1: Kaart[] = [
     },
     {
      "titel": "Guaranteed loan (WSW)",
-     "tekst": "Costs 2 coins now.",
+     "tekst": "Borrow with a WSW guarantee.",
      "uitleg": "Financing via the WSW shows careful, responsible funding."
     },
     {
@@ -3991,7 +3993,7 @@ export const KAARTEN_V1: Kaart[] = [
   "soort": "kans",
   "categorie": "kans",
   "titel": "Strenger Aw-toezicht",
-  "tekst": "De Autoriteit scherpt sectorbreed het toezicht aan.",
+  "tekst": "De Autoriteit woningcorporaties (Aw) scherpt het toezicht op alle woningcorporaties aan.",
   "beeld": "sector-2",
   "effect": {
    "pijlers": {
@@ -4001,7 +4003,7 @@ export const KAARTEN_V1: Kaart[] = [
   "sectorbreed": true,
   "en": {
    "titel": "Stricter Aw supervision",
-   "tekst": "The Authority tightens supervision across the sector."
+   "tekst": "The Housing Associations Authority (Aw) tightens supervision of all housing associations."
   }
  },
  {
