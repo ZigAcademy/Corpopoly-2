@@ -82,7 +82,14 @@ export async function laadKenney(): Promise<number> {
 export function kenneyModel(pack: string, ...patronen: RegExp[]): THREE.Object3D | null {
   for (const p of patronen) {
     const kandidaten = [...kenney.entries()].filter(([k]) => k.startsWith(pack + '/') && p.test(k.slice(pack.length + 1)));
-    if (kandidaten.length) return kandidaten[Math.floor(Math.random() * kandidaten.length)][1].clone(true);
+    if (kandidaten.length) {
+      const bron = kandidaten[Math.floor(Math.random() * kandidaten.length)][1];
+      // modellen met een skelet (de poppetjes) apart klonen, anders delen alle kopieen het skelet van het origineel
+      // en worden ze op de plek van dat origineel getekend: midden op het bord
+      let skelet = false;
+      bron.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skelet = true; });
+      return skelet ? kloonSkelet(bron) : bron.clone(true);
+    }
   }
   return null;
 }
