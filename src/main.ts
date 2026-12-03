@@ -100,10 +100,18 @@ async function reactieMoment(team: number, w: number) {
   if (MINDER_BEWEGING) { reageer(team, w); return; }
   // schuin van boven, vanaf de kant van het bord: zo staan andere pionnen op hetzelfde vak niet in de weg
   const naarMidden = new THREE.Vector3(-p.position.x, 0, -p.position.z).normalize();
-  const camPos = p.position.clone().add(naarMidden.multiplyScalar(1.7)).setY(p.position.y + 2.6);
+  // de pion stapt even naar voren, zodat andere pionnen op hetzelfde vak er niet voor staan
+  const basis = p.position.clone();
+  p.position.add(naarMidden.clone().multiplyScalar(0.3));
+  // andere pionnen op hetzelfde vak even weg, zodat je dit poppetje goed ziet
+  const buren = pionnen.filter((q) => q !== p && q.visible && q.position.distanceTo(basis) < 1.2);
+  buren.forEach((q) => (q.visible = false));
+  const camPos = p.position.clone().add(naarMidden.clone().multiplyScalar(3.4)).setY(p.position.y + 2.4);
   focus = true;
+  document.body.classList.add('zoom');
   p.userData.kijk = true;
   p.rotation.y = Math.atan2(camPos.x - p.position.x, camPos.z - p.position.z);
+  maakZichtVrij(camPos, p.position);
   await camNaar(camPos, p.position.clone().add(new THREE.Vector3(0, 0.35, 0)), versnel() ? 0.6 : 0.9);
   if (w > 0) {
     pionAnim(p, 'jump', 1, 'emote-yes');
@@ -116,6 +124,9 @@ async function reactieMoment(team: number, w: number) {
     p.userData.nukkig = false;
   }
   pionAnim(p, 'idle');
+  p.position.copy(basis);
+  buren.forEach((q) => (q.visible = true));
+  document.body.classList.remove('zoom');
   await terugNaarOverzicht();
 }
 
@@ -501,7 +512,7 @@ function publiceerStaat() {
   if (!online) return;
   const menu = document.body.classList.contains('menu') || document.body.classList.contains('film-aan');
   const staat: Staat2 = {
-    fase: document.getElementById('opnieuw') ? 'uitslag' : instelHook ? 'instellen' : menu ? 'menu' : 'spel',
+    fase: spelKlaar || document.getElementById('opnieuw') ? 'uitslag' : instelHook ? 'instellen' : menu ? 'menu' : 'spel',
     actief: s.actief,
     beurtenPerTeam: s.beurtenPerTeam,
     teams: s.teams.map((t) => ({
@@ -514,6 +525,8 @@ function publiceerStaat() {
   };
   publiceer(kamer, staat);
 }
+/** Na de laatste beurt: teamlaptops tonen 'het spel is afgelopen' (en geen poppetjeskiezer meer). */
+let spelKlaar = false;
 const eindScoreOfScore = (t: Team) => (document.getElementById('opnieuw') ? eindScore(t) : score(t));
 
 /** Tijdens 'Teams instellen' gaan naam- en poppetjeskeuzes van de teamlaptops naar het instelscherm. */
@@ -985,6 +998,7 @@ async function toonKaart(k: Kaart, t: Team, complex: number | null, rivaal: Team
 async function toonUitkomst(k: Kaart, o: Optie, addertje: boolean, gebufferd: boolean) {
   const el = $('kaart');
   const tx = ot(k, o);
+  el.querySelector('.botregel')?.remove();
   el.querySelector('.opties')!.outerHTML = `<div class="uitkomst"><div class="gekozen">${tx.titel}</div><div class="chips">${chips(o.effect)}</div>
     ${tx.uitleg ? `<p class="uitleg">${tx.uitleg}</p>` : ''}
     ${gebufferd ? `<p class="tip">${tl('Je huurdersavond werkte als buffer: 1 punt minder verlies aan tevredenheid.', 'Your tenant evening worked as a buffer: 1 point less lost in satisfaction.')}</p>` : ''}
@@ -1002,9 +1016,36 @@ async function zoomOpComplex(team: number, idx: number) {
   const p = v.groep.position.clone();
   focus = true;
   views.flat().forEach((x) => x.toonBord(x === v));
-  await camNaar(p.clone().add(new THREE.Vector3(4.2, 4.4 + v.dakHoogte * 0.6, 7.2)), p.clone().add(new THREE.Vector3(1.6, v.dakHoogte * 0.45, 0)), 1.3);
+  const camPos = p.clone().add(new THREE.Vector3(4.2, 4.4 + v.dakHoogte * 0.6, 7.2));
+  const doel = p.clone().add(new THREE.Vector3(1.6, v.dakHoogte * 0.45, 0));
+  maakZichtVrij(camPos, p, v);
+  await camNaar(camPos, doel, 1.3);
 }
-async function terugNaarOverzicht() { focus = false; views.flat().forEach((x) => x.toonBord(true)); await camNaar(OVERZICHT.pos, OVERZICHT.doel, 1.1); }
+/** Gebouwen die tijdens een zoom tussen camera en doel staan, tijdelijk verbergen. */
+let verborgen: THREE.Object3D[] = [];
+function maakZichtVrij(camPos: THREE.Vector3, doel: THREE.Vector3, behalve?: ComplexView) {
+  herstelZicht();
+  const ax = camPos.x, az = camPos.z, bx = doel.x, bz = doel.z;
+  const lengte2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+  for (const v of [...views.flat(), ...decor]) {
+    if (v === behalve || !v.groep.visible) continue;
+    const px = v.groep.position.x, pz = v.groep.position.z;
+    // positie langs de lijn camera → doel (0 = camera, 1 = doel)
+    const t = ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / lengte2;
+    if (t >= 0.97) continue;
+    const bijCamera = Math.hypot(px - ax, pz - az) < 2.6;
+    const tt = Math.max(0, t);
+    const afstand = Math.hypot(px - (ax + tt * (bx - ax)), pz - (az + tt * (bz - az)));
+    if ((t > -0.4 && afstand < 1.9) || bijCamera) { v.groep.visible = false; verborgen.push(v.groep); }
+  }
+  // de boom in het middenpark staat soms precies in de weg
+  const m = bord.middenBoom;
+  const tm = ((m.position.x - ax) * (bx - ax) + (m.position.z - az) * (bz - az)) / lengte2;
+  if (tm > 0 && tm < 0.97 && Math.hypot(m.position.x - (ax + tm * (bx - ax)), m.position.z - (az + tm * (bz - az))) < 1.6) { m.visible = false; verborgen.push(m); }
+}
+function herstelZicht() { verborgen.forEach((g) => (g.visible = true)); verborgen = []; }
+
+async function terugNaarOverzicht() { focus = false; herstelZicht(); views.flat().forEach((x) => x.toonBord(true)); await camNaar(OVERZICHT.pos, OVERZICHT.doel, 1.1); }
 
 /* ---------------- lopen ---------------- */
 let lopen = false;
@@ -1074,7 +1115,7 @@ async function investeringsRonde(ti: number, eind: boolean) {
       <div class="budgetregel" style="--team:${t.kleur}">Budget: <b>${t.geld}</b></div>
       <div class="investeringen">${INVESTERINGEN.map((inv, i) => `<button class="inv" data-v="${i}" ${magInvesteren(t, inv, null, dezeRonde) ? '' : 'disabled'}>
         <span class="kosten">${inv.kosten}</span><span class="inv-tekst"><b>${invT(inv).titel}</b><span>${invT(inv).tekst}</span><span class="chips">${chips(inv.effect)}</span></span></button>`).join('')}</div>
-      <button class="cta" data-v="klaar">${tl('Klaar met investeren', 'Done investing')}</button>
+      <div class="klaarbalk"><button class="cta" data-v="klaar">${tl('Klaar met investeren', 'Done investing')}</button></div>
       ${botRegel(t, tl('kiest een investering', 'is choosing an investment'))}`;
     if (t.bot) {
       const k = kiesInvestering(t.bot, t, eind, eind ? 0 : s.beurtenPerTeam - t.beurten, dezeRonde);
@@ -1143,6 +1184,7 @@ async function kennisDuel(ti: number) {
   if (goed && rival) rival.geld -= 1;
   t.historie.push({ titel: duelNaam, keuze: goed ? tl('Goed antwoord', 'Correct answer') : tl('Fout antwoord', 'Wrong answer'), waarde: goed ? 1.5 : -0.25 });
   renderTeams();
+  el.querySelector('.botregel')?.remove();
   el.querySelector('.opties')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${goed ? '' : 'fout'}">${goed ? tl('Goed!', 'Correct!') : tl('Helaas, niet goed.', 'Sorry, that is not right.')}</div>
     ${goed ? '' : `<p>${tl('Het goede antwoord', 'The right answer')}: <b>${q.goed}</b>.</p>`}<p>${q.uitleg}</p>
     <div class="chips">${chips(effect)}${goed && rival ? `<span class="chip neg">${esc(rival.naam)}: budget −1</span>` : ''}</div>
@@ -1167,7 +1209,8 @@ async function wijkProject() {
     el.innerHTML = `${kaartKop(beeld, wijkLabel, wt.titel)}
       <p>${wt.tekst}</p><p class="spanning">${wt.spanning}</p>
       <div class="wijkkeuzes">${s.teams.map((t, i) => `<div class="wk" style="--team:${t.kleur}"><span class="stip"></span><span class="wk-naam">${esc(t.naam)}${t.bot ? ' <span class="botlabel">computer</span>' : ''}</span>
-        <button class="kies ${mee.has(i) ? 'aan' : ''}" data-v="mee-${i}" ${t.bot || t.geld < WIJKPROJECT.kosten ? 'disabled' : ''} ${t.geld < WIJKPROJECT.kosten ? `title="${tl('Te weinig budget', 'Not enough budget')}"` : ''}>${tl('Meedoen', 'Join in')}</button><button class="kies ${mee.has(i) ? '' : 'aan'}" data-v="niet-${i}" ${t.bot ? 'disabled' : ''}>${tl('Niet', 'No')}</button></div>`).join('')}</div>
+        ${t.bot ? `<span class="wk-bot ${mee.has(i) ? 'ja' : 'nee'}">${mee.has(i) ? tl('doet mee', 'joins in') : tl('doet niet mee', 'stays out')}</span>`
+          : `<button class="kies ${mee.has(i) ? 'aan' : ''}" data-v="mee-${i}" ${t.geld < WIJKPROJECT.kosten ? `disabled title="${tl('Te weinig budget', 'Not enough budget')}"` : ''}>${tl('Meedoen', 'Join in')}</button><button class="kies ${mee.has(i) ? '' : 'aan'}" data-v="niet-${i}">${tl('Niet', 'No')}</button>`}</div>`).join('')}</div>
       <button class="cta" data-v="klaar">${tl('Keuzes vastleggen', 'Confirm choices')}</button>`;
   };
   teken();
@@ -1324,6 +1367,7 @@ async function eindfase() {
   }
   // eindafrekening van het bezit
   const afr = s.teams.map((t) => eindafrekening(t));
+  spelKlaar = true;
   renderTeams();
   const el = toonScherm(`
     <h1>${tl('Eindafrekening', 'Final settlement')}</h1>
@@ -1371,6 +1415,7 @@ function eindScherm() {
     ]).map((x) => `<li>${x}</li>`).join('')}</ol>
     <div class="acties"><button class="cta" id="opnieuw">${tl('Nieuw spel', 'New game')}</button></div>`);
   $('opnieuw').onclick = () => location.reload();
+  publiceerStaat();
 }
 
 /* ---------------- animatielus ---------------- */
@@ -1499,6 +1544,9 @@ Object.assign(window, {
   testOverzicht: terugNaarOverzicht,
   testPionnen: () => pionnen,
   testReactie: reactieMoment,
+  testInvest: investeringsRonde,
+  testAdder: (ti: number, id: string, ci: number | null = 0) => { s.teams[ti].addertjes.push({ kaartId: id, opBeurt: 0, complex: ci }); return verwerkAddertjes(ti); },
+  testZoom: zoomOpComplex,
 });
 if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();

@@ -60,3 +60,10 @@ h2 { margin: 4px 0; font-size: 20px; line-height: 1.25; }
   .figuren { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .kop { font-size: 22px; } .kop .score { font-size: 32px; }
 }
+/* laptop: afbeelding naast de tekst, zodat de keuzes zonder scrollen in beeld staan */
+@media (min-width: 900px) {
+  .kaart > img { float: left; width: 200px; max-width: 200px; margin: 0 20px 10px 0; }
+  .kaart .knoppen { clear: both; }
+  .kaart::after { content: ''; display: block; clear: both; }
+  .wacht .kaart > img { width: 140px; }
+}

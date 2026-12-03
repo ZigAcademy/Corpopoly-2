@@ -88,6 +88,8 @@ function icoonTextuur(soort: VakSoort): THREE.CanvasTexture {
 export interface Bord {
   groep: THREE.Group;
   markers: THREE.Mesh[];
+  /** de boom op het pleintje in het midden (kan tijdens een zoom even weg) */
+  middenBoom: THREE.Object3D;
 }
 
 /** Teken de iconen opnieuw (na een taalwissel: HALF JAAR / HALF YEAR). */
@@ -194,5 +196,5 @@ export function bouwBord(scene: THREE.Scene): Bord {
     groep.add(pad);
   }
 
-  return { groep, markers };
+  return { groep, markers, middenBoom: b };
 }
