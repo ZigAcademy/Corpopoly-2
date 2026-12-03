@@ -167,7 +167,7 @@ body.menu .teams, body.menu .beurt, body.menu .legenda, body.menu .ronde, body.m
 .kolommen li { margin-bottom: 6px; }
 .formule { background: var(--tint); border-left: 5px solid var(--blue); border-radius: 10px; padding: 10px 14px; margin: 10px 0 12px; font-size: 15px; line-height: 1.5; }
 .formule b { color: var(--blue); }
-.acties { display: flex; justify-content: center; margin-top: 22px; }
+.acties { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 22px; }
 .acties .cta { font-size: 18px; padding: 14px 30px; }
 .instel { display: grid; grid-template-columns: auto 1fr; gap: 28px; }
 .knoppenrij { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -322,3 +322,4 @@ img.vlieg { position: fixed; z-index: 20; border-radius: 12px; transition: left 
 .wk-bot.ja { background: #E3F4E9; color: var(--pos); }
 .wk-bot.nee { background: #F3F4F6; color: var(--grey); }
 body.zoom .legenda { display: none; }
+.sym.bufferlabel { width: auto; padding: 0 6px; background: #E3F4E9; color: var(--pos); font-size: 10px; border-radius: 999px; }

@@ -404,7 +404,7 @@ function renderTeams() {
       <footer>
         <div class="rij1">
           <span class="geld ${t.geld < 0 ? 'neg' : ''}" title="${tl('Geld om keuzes te betalen. Sta je rood, dan kost dat punten.', 'Money to pay for choices. Being in the red costs points.')}">Budget <b>${t.geld}</b></span>
-          ${t.schild ? `<span class="buffer" title="${tl('Huurdersavond: je volgende tegenvaller in tevredenheid is 1 punt kleiner.', 'Tenant evening: your next setback in satisfaction is 1 point smaller.')}">Buffer</span>` : ''}
+          ${t.schild ? `<span class="buffer" title="${tl('Huurdersavond: je volgende tegenvaller in tevredenheid is 1 punt kleiner.', 'Tenant evening: your next setback in satisfaction is 1 point smaller.')}">${tl('Buffer', 'Buffer')}</span>` : ''}
           ${t.addertjes.length ? `<span class="adder" title="${tl('Er ligt iets klaar… een keuze van eerder kan nog terugkomen.', 'Something is waiting… an earlier choice may come back.')}">?</span>` : ''}
           <span class="beurten">${tl('Beurt', 'Turn')} ${t.beurten}/${s.beurtenPerTeam}</span>
         </div>
@@ -469,7 +469,9 @@ function wachtOpKeuze(el: HTMLElement, selector: string, wie?: number): Promise<
     const knoppen = el.querySelectorAll<HTMLButtonElement>(selector);
     const token = uid();
     knoppen.forEach((b) => (b.onclick = () => { if (huidig?.token === token) { huidig = null; publiceerStaat(); } r(b.dataset.v ?? ''); }));
-    [...knoppen].find((b) => !b.disabled)?.focus();
+    // toetsenbord: focus op de hoofdknop, zonder zichtbare focusrand (anders lijkt een knop al gekozen)
+    const eerste = [...knoppen].find((b) => !b.disabled && b.classList.contains('cta')) ?? [...knoppen].find((b) => !b.disabled);
+    eerste?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     zetVraag(token, el, selector, wie ?? (el.id === 'scherm' ? -2 : s.actief));
   });
 }
@@ -1111,7 +1113,7 @@ async function investeringsRonde(ti: number, eind: boolean) {
     el.className = 'kaart soort-invest';
     el.innerHTML = `<div class="soort">${eind ? tl('Laatste ronde', 'Final round') : tl(`Langs ${boekTekst()}`, `Passing ${boekTekst()}`)} · ${tl('investeren', 'investing')}</div>
       <h2 id="kaartTitel">${esc(t.naam)} ${tl('mag investeren', 'may invest')}</h2>
-      <p>${eind ? tl('Het spel is bijna klaar. Wat je nu doet, telt mee in de eindafrekening.', 'The game is almost over. What you do now counts in the final settlement.') : tl('Het boekjaar is voorbij. Investeer in je wijk, of houd je budget vast.', 'The financial year is over. Invest in your neighbourhood, or hold on to your budget.')}</p>
+      <p>${eind ? tl('Het spel is bijna klaar. Wat je nu doet, telt mee in de eindafrekening.', 'The game is almost over. What you do now counts in the final settlement.') : (boekNaam === 'halfjaar' ? tl('Een half jaar verder: de huur is binnen en het onderhoud betaald. Investeer in je wijk, of houd je budget vast.', 'Half a year on: the rent is in and maintenance is paid. Invest in your neighbourhood, or hold on to your budget.') : tl('Het boekjaar is voorbij. Investeer in je wijk, of houd je budget vast.', 'The financial year is over. Invest in your neighbourhood, or hold on to your budget.'))}</p>
       <div class="budgetregel" style="--team:${t.kleur}">Budget: <b>${t.geld}</b></div>
       <div class="investeringen">${INVESTERINGEN.map((inv, i) => `<button class="inv" data-v="${i}" ${magInvesteren(t, inv, null, dezeRonde) ? '' : 'disabled'}>
         <span class="kosten">${inv.kosten}</span><span class="inv-tekst"><b>${invT(inv).titel}</b><span>${invT(inv).tekst}</span><span class="chips">${chips(inv.effect)}</span></span></button>`).join('')}</div>
@@ -1472,6 +1474,7 @@ const LEGENDA = {
         <li><i class="sym budget">€</i><span><b>Budget</b>: geld om keuzes te betalen. Sta je rood, dan kost dat punten.</span></li>
         <li><span class="schaal">SCHAAL</span><span><b>Energielabels</b> van je drie complexen. Groen (A) is zuinig, rood (G) is onzuinig. Een oranje stip: achterstallig onderhoud.</span></li>
         <li><i class="sym zwak"></i><span><b>Stippellijn</b>: je zwakste pijler. Die telt dubbel mee in je score.</span></li>
+        <li><i class="sym bufferlabel">Buffer</i><span><b>Buffer</b>: na een huurdersavond is je volgende tegenvaller in tevredenheid 1 punt kleiner.</span></li>
       </ul>
       <h3>Op het bord</h3>
       <ul>
@@ -1492,6 +1495,7 @@ const LEGENDA = {
         <li><i class="sym budget">€</i><span><b>Budget</b>: money to pay for choices. Being in the red costs points.</span></li>
         <li><span class="schaal">SCHAAL</span><span><b>Energy labels</b> of your three complexes. Green (A) is efficient, red (G) is inefficient. An orange dot: overdue maintenance.</span></li>
         <li><i class="sym zwak"></i><span><b>Dotted line</b>: your weakest pillar. It counts double in your score.</span></li>
+        <li><i class="sym bufferlabel">Buffer</i><span><b>Buffer</b>: after a tenant evening, your next setback in satisfaction is 1 point smaller.</span></li>
       </ul>
       <h3>On the board</h3>
       <ul>
