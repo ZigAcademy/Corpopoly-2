@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as kloonSkelet } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WORLD, LABEL_COLORS, THEME } from './theme';
 
 /* ------------------------------------------------------------------ */
@@ -261,6 +262,71 @@ export function maakZonnepanelen(breedte: number, diepte: number): THREE.Group {
       g.add(rand);
     }
   }
+  return g;
+}
+
+/**
+ * Zonnepanelen die precies op het dak liggen: we tasten het dak af met stralen van bovenaf
+ * en leggen elk paneel plat op het dakvlak dat naar de voorkant (de camera) kijkt.
+ * Geeft null als er geen geschikt dakvlak is; dan valt de aanroeper terug op maakZonnepanelen.
+ */
+export function maakDakPanelen(gebouw: THREE.Object3D, STAP = 0.24): THREE.Group | null {
+  gebouw.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(gebouw);
+  const ray = new THREE.Raycaster();
+  const omlaag = new THREE.Vector3(0, -1, 0);
+  const NAAR_CAMERA = new THREE.Vector3(0.25, 1, 0.9).normalize();
+  const treffers: { p: THREE.Vector3; n: THREE.Vector3 }[] = [];
+  for (let x = bb.min.x + STAP * 0.75; x <= bb.max.x - STAP * 0.75; x += STAP) {
+    for (let z = bb.min.z + STAP * 0.75; z <= bb.max.z - STAP * 0.75; z += STAP) {
+      ray.set(new THREE.Vector3(x, bb.max.y + 1, z), omlaag);
+      const hit = ray.intersectObject(gebouw, true)[0];
+      if (!hit?.face) continue;
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      // alleen dakvlakken die naar de camera kijken (voor of rechts); muren en de achterkant overslaan
+      if (n.y < 0.5 || n.dot(NAAR_CAMERA) < 0.65) continue;
+      treffers.push({ p: hit.point.clone(), n });
+    }
+  }
+  if (!treffers.length) return null;
+  // alleen het bovenste deel van het dak: geen panelen op afdakjes, schuurtjes of de goot
+  // (per huis: in een rijtje heeft elk huis zijn eigen nok)
+  const plat = treffers.filter((t) => t.n.y > 0.97).length > treffers.length / 2;
+  let goed: typeof treffers;
+  if (plat) {
+    // plat dak (soms met opstapjes): kies het grootste vlakke stuk in de bovenste helft van het gebouw
+    const niveaus = new Map<number, typeof treffers>();
+    for (const t of treffers) {
+      if (t.n.y <= 0.97 || t.p.y < bb.min.y + (bb.max.y - bb.min.y) * 0.5) continue;
+      const k = Math.round(t.p.y / 0.04);
+      niveaus.set(k, [...(niveaus.get(k) ?? []), t]);
+    }
+    goed = [...niveaus.values()].reduce((a, b) => (b.length > a.length ? b : a), [] as typeof treffers);
+  } else {
+    goed = treffers.filter((t) => {
+      const top = Math.max(...treffers.filter((u) => Math.abs(u.p.x - t.p.x) < 0.4).map((u) => u.p.y));
+      // schuin dak: alleen de schuine vlakken bovenin, geen platte afdakjes
+      return t.n.y < 0.97 && t.p.y > top - 0.6;
+    });
+  }
+  // elk paneel heeft buren in hetzelfde dakvlak (dus niet op een nok, schoorsteen of rand)
+  const vlak = goed.filter((t) => goed.filter((u) => u !== t && u.p.distanceTo(t.p) < STAP * 1.5 && u.n.dot(t.n) > 0.97).length >= 2);
+  if (vlak.length < 2) return null;
+  // alle panelen samengevoegd tot twee meshes (randen en glas): weinig draw calls
+  const terug = new THREE.Matrix4().copy(gebouw.matrixWorld).invert();
+  const kantel = new THREE.Quaternion();
+  const m = new THREE.Matrix4();
+  const een = new THREE.Vector3(1, 1, 1);
+  const delen = (dikte: number, maat: number, hoog: number) => mergeGeometries(vlak.map((t) => {
+    kantel.setFromUnitVectors(new THREE.Vector3(0, 1, 0), t.n);
+    m.compose(t.p.clone().addScaledVector(t.n, hoog), kantel, een);
+    return new THREE.BoxGeometry(STAP * maat, dikte, STAP * maat).applyMatrix4(m).applyMatrix4(terug);
+  }));
+  const g = new THREE.Group();
+  const rand = new THREE.Mesh(delen(0.02, 0.94, 0.012), mat('#D9E4F5'));
+  const glas = new THREE.Mesh(delen(0.03, 0.82, 0.03), mat(WORLD.solar));
+  glas.castShadow = true;
+  g.add(rand, glas);
   return g;
 }
 

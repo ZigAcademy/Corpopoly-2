@@ -1,7 +1,7 @@
 import { tl, taal } from './i18n';
 import {
-  KAARTEN, VAKKEN, COMPLEX_NAMEN, NIEUWBOUW_NAMEN, PIJLERS, AFSPRAKEN, AFSPRAAK_BONUS, KENNIS,
-  type Effect, type Kaart, type Pijler, type Investering, type Afspraak, type KennisVraag,
+  KAARTEN, VAKKEN, COMPLEX_NAMEN, NIEUWBOUW_NAMEN, PIJLERS, AFSPRAKEN, AFSPRAAK_BONUS, KENNIS, WIJKPROJECTEN,
+  type Effect, type Wijkproject, type Kaart, type Pijler, type Investering, type Afspraak, type KennisVraag,
 } from './content';
 import { TEAM_COLORS } from './theme';
 import type { ComplexStaat } from './complex';
@@ -40,6 +40,7 @@ export interface Staat {
   beurtenPerTeam: number;
   gezien: string[];
   kennisGezien: string[];
+  wijkGezien: string[];
 }
 
 /** Instelbare spelregels (ook gebruikt door de simulator in scripts/sim.ts). */
@@ -83,7 +84,18 @@ export function nieuwSpel(namen: string[], beurtenPerTeam: number, bots: (Stijl 
     historie: [],
     ...(bots[i] ? { bot: bots[i]! } : {}),
   }));
-  return { teams, actief: 0, beurtenPerTeam, gezien: [], kennisGezien: [] };
+  return { teams, actief: 0, beurtenPerTeam, gezien: [], kennisGezien: [], wijkGezien: [] };
+}
+
+/**
+ * Hoe reageert de pion op een effect? Op wat er met de score gebeurt (wat het team ook ziet).
+ * Verandert de score niet, en ging het alleen om geld, dan telt het geld.
+ */
+export function reactieWaarde(t: Team, scoreVoor: number, e: Effect): number {
+  const d = score(t) - scoreVoor;
+  if (d !== 0) return d;
+  const pijlersGeraakt = Object.values(e.pijlers ?? {}).some((v) => v);
+  return pijlersGeraakt ? 0 : Math.sign(e.geld ?? 0) * 0.5;
 }
 
 /** Score tijdens het spel: som van de pijlers plus twee keer de zwakste pijler. */
@@ -124,12 +136,25 @@ export function trekKaart(s: Staat, soort: Kaart['soort']): Kaart {
   return k;
 }
 
+/** Kennisvraag die dit spel nog niet voorkwam; liefst ook over een onderwerp dat nog niet aan bod kwam. */
 export function trekKennis(s: Staat): KennisVraag {
-  let vrij = KENNIS.filter((k) => !s.kennisGezien.includes(k.id));
+  const groepenGezien = new Set(KENNIS.filter((k) => s.kennisGezien.includes(k.id)).map((k) => k.groep ?? k.id));
+  let vrij = KENNIS.filter((k) => !s.kennisGezien.includes(k.id) && !groepenGezien.has(k.groep ?? k.id));
+  if (!vrij.length) vrij = KENNIS.filter((k) => !s.kennisGezien.includes(k.id));
   if (!vrij.length) { s.kennisGezien = []; vrij = KENNIS; }
   const k = vrij[Math.floor(Math.random() * vrij.length)];
   s.kennisGezien.push(k.id);
   return k;
+}
+
+/** Een wijkproject dat dit spel nog niet voorkwam (en niet over hetzelfde gaat als een gespeelde opdracht). */
+export function trekWijkproject(s: Staat): Wijkproject {
+  let vrij = WIJKPROJECTEN.filter((w) => !s.wijkGezien.includes(w.id) && !(w.nietNa && s.gezien.includes(w.nietNa)));
+  if (!vrij.length) vrij = WIJKPROJECTEN.filter((w) => !s.wijkGezien.includes(w.id));
+  if (!vrij.length) { s.wijkGezien = []; vrij = WIJKPROJECTEN; }
+  const w = vrij[Math.floor(Math.random() * vrij.length)];
+  s.wijkGezien.push(w.id);
+  return w;
 }
 
 export function kaart(id: string): Kaart {

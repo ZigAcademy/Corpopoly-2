@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORLD } from './theme';
-import { maakFlat, maakRij, maakSteiger, maakZonnepanelen, maakLabelBord, maakPoppetje, maakStruik, maakBloem, maakAuto, maakKenneyRij, maakKenneyFlat, mat } from './models';
+import { maakFlat, maakRij, maakSteiger, maakZonnepanelen, maakDakPanelen, maakLabelBord, maakPoppetje, maakStruik, maakBloem, maakAuto, maakKenneyRij, maakKenneyFlat, mat } from './models';
 
 export const LABELS = ['G', 'F', 'E', 'D', 'C', 'B', 'A'];
 
@@ -65,10 +65,17 @@ export class ComplexView {
 
     this.steiger = maakSteiger(breedte + 0.1, this.hoogte, diepte);
     this.groep.add(this.steiger);
-    this.panelen = maakZonnepanelen(breedte * 0.9, diepte);
-    this.panelen.position.y = staat.soort === 'flat' ? this.hoogte - 0.05 : this.hoogte - 0.25;
-    if (staat.soort !== 'flat') { this.panelen.position.z = 0.22; this.panelen.rotation.x = -0.35; }
-    this.groep.add(this.panelen);
+    // panelen volgen de echte dakvorm; ze hangen aan het gebouw, zodat ze meeveren bij een verandering
+    const opDak = maakDakPanelen(this.gebouw, staat.soort === 'flat' ? 0.24 : 0.15) ?? maakDakPanelen(this.gebouw, 0.1);
+    if (opDak) {
+      this.panelen = opDak;
+      this.gebouw.add(this.panelen);
+    } else {
+      this.panelen = maakZonnepanelen(breedte * 0.9, diepte);
+      this.panelen.position.y = staat.soort === 'flat' ? this.hoogte - 0.05 : this.hoogte - 0.25;
+      if (staat.soort !== 'flat') { this.panelen.position.z = 0.22; this.panelen.rotation.x = -0.35; }
+      this.groep.add(this.panelen);
+    }
 
     this.bord = maakLabelBord();
     this.bord.sprite.position.y = this.hoogte + 0.65;

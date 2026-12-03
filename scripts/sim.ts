@@ -7,7 +7,7 @@ import {
   magInvesteren, investeer, eindafrekening, afspraakBehaald, koploper, REGELS, STANDAARD_NAMEN, betaalbareOpties, isBoekmoment, gaatOverComplex,
   type Team, type Staat,
 } from '../src/game';
-import { VAKKEN, INVESTERINGEN, WIJKPROJECT, PIJLERS, type Effect, type Kaart, type Investering, type Pijler } from '../src/content';
+import { VAKKEN, INVESTERINGEN, WIJKPROJECTEN, PIJLERS, type Effect, type Kaart, type Investering, type Pijler } from '../src/content';
 
 /** Regelvarianten om te testen (niet in het spel zelf). */
 export const VARIANT = { eindRoodStraf: false };
@@ -148,6 +148,7 @@ export function speel(stijlen: Stijl[], beurten: number, kennisGoed = 0.6, st: S
         if (RND() < kennisGoed) { pasToe(t, { geld: 2, pijlers: { comp: 1 } }, null); if (rival) rival.geld -= 1; }
         else pasToe(t, { geld: -1 }, null);
       } else if (soort === 'wijk') {
+        const WIJK = WIJKPROJECTEN[Math.floor(RND() * WIJKPROJECTEN.length)];
         const mee = s.teams.map((x, i) => {
           const sj = stijlen[i];
           if (sj === 'zuinig') return false;
@@ -156,8 +157,8 @@ export function speel(stijlen: Stijl[], beurten: number, kennisGoed = 0.6, st: S
         });
         const gelukt = mee.filter(Boolean).length >= Math.ceil(s.teams.length / 2);
         s.teams.forEach((x, i) => {
-          if (gelukt) { pasToe(x, { pijlers: { sat: 2 } }, null); if (mee[i]) pasToe(x, { geld: -WIJKPROJECT.kosten, pijlers: { comp: 1 } }, null); }
-          else pasToe(x, { pijlers: { sat: -1 } }, null);
+          if (gelukt) { pasToe(x, WIJK.iedereen, null); if (mee[i]) pasToe(x, { ...WIJK.meebetalers, geld: (WIJK.meebetalers.geld ?? 0) - WIJK.kosten }, null); }
+          else pasToe(x, WIJK.teWeinig, null);
         });
       }
       if (t.investeren) { t.investeren = false; investeerRonde(stijl, t, false, beurten - t.beurten, st[ti]); }

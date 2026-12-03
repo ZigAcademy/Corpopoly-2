@@ -5,6 +5,9 @@
 import './speler.css';
 import { verbind, volgStaat, meldAan, stuurActie, type Staat2, type Vraag } from './net';
 import { FIGUREN, figuurPlaatje, schoneNaam } from './figuren';
+import { houdWakker } from './wakker';
+
+houdWakker();
 
 const params = new URLSearchParams(location.search);
 const kamer = (params.get('kamer') ?? '').toUpperCase();
@@ -12,6 +15,7 @@ const opslagSleutel = `corpopoly2-team-${kamer}`;
 let mijnTeam: number | null = (() => { try { const v = localStorage.getItem(opslagSleutel); return v == null ? null : Number(v); } catch { return null; } })();
 let staat: Staat2 | null = null;
 let verstuurd: string | null = null;
+let afmelden: (() => void) | null = null;
 /** staat de poppetjeskiezer open (tijdens het spel dichtgeklapt) */
 let figuurOpen = false;
 /** naam die de speler aan het typen is (blijft staan als het scherm ververst) */
@@ -39,7 +43,8 @@ function teken() {
     app.querySelectorAll<HTMLButtonElement>('[data-team]').forEach((b) => (b.onclick = async () => {
       mijnTeam = Number(b.dataset.team);
       try { localStorage.setItem(opslagSleutel, String(mijnTeam)); } catch { /* niet erg */ }
-      await meldAan(kamer, mijnTeam);
+      afmelden?.();
+      afmelden = await meldAan(kamer, mijnTeam);
       teken();
     }));
     return;
@@ -57,6 +62,7 @@ function teken() {
     <div class="pijlers">${PIJLERS.map(([k, n, ne]) => `<div><span>${tl(n, ne)}</span><b class="${(t.pijlers[k] ?? 0) < 0 ? 'neg' : ''}">${teller(t.pijlers[k] ?? 0)}</b></div>`).join('')}</div>
     <div class="regel"><span>Budget <b class="${t.geld < 0 ? 'neg' : ''}">${t.geld}</b></span><span>Labels <b>${esc(t.labels)}</b></span><span>${tl('Beurt', 'Turn')} ${t.beurten}/${staat.beurtenPerTeam}</span></div>
     <p class="afspraak">${tl('Afspraak', 'Agreement')}: ${esc(t.afspraak)}</p>
+    <button class="figuurwissel" id="anderTeam">${tl('Verkeerd team? Kies een ander team', 'Wrong team? Choose another team')}</button>
     ${staat.fase === 'instellen' ? naamBlok(t.naam) : ''}
     ${figuurBlok(t.figuur ?? '', staat.fase === 'instellen' || staat.fase === 'menu' || figuurOpen)}
     ${staat.fase === 'menu' || staat.fase === 'instellen' ? `<section class="blok"><p>${tl('Wacht op de spelleider…', 'Waiting for the game leader…')}</p></section>`
@@ -87,6 +93,14 @@ function teken() {
     naamFocus = false;
     ni?.blur();
     if (navigator.vibrate) navigator.vibrate(30);
+  };
+  const at = app.querySelector<HTMLButtonElement>('#anderTeam');
+  if (at) at.onclick = () => {
+    afmelden?.();
+    afmelden = null;
+    mijnTeam = null;
+    try { localStorage.removeItem(opslagSleutel); } catch { /* niet erg */ }
+    teken();
   };
   const fk = app.querySelector<HTMLButtonElement>('#figuurOpen');
   if (fk) fk.onclick = () => { figuurOpen = !figuurOpen; teken(); };
@@ -126,7 +140,7 @@ function kaart(v: Vraag, kiezen: boolean): string {
     ${v.soort ? `<div class="soort">${esc(v.soort)}</div>` : ''}
     ${titel ? `<h2>${esc(titel)}</h2>` : ''}
     ${v.tekst ? `<p class="${(v.soort.startsWith('Uitkomst') || v.soort.startsWith('Outcome')) ? 'uitkomst' : ''}">${esc(v.tekst).replace(/\n/g, '<br>')}</p>` : ''}
-    ${kiezen ? `<div class="knoppen">${knoppen.map((k) => `<button data-v="${esc(k.v)}" ${k.uit ? 'disabled' : ''}><b>${esc(k.v.startsWith('mee-') ? tl('Meedoen', 'Join in') : k.v.startsWith('niet-') ? tl('Niet meedoen', 'Do not join') : k.label)}</b>${k.sub ? `<span>${esc(k.sub)}</span>` : ''}</button>`).join('')}</div>` : ''}
+    ${kiezen ? `<div class="knoppen">${knoppen.map((k) => `<button data-v="${esc(k.v)}" ${k.uit ? 'disabled' : ''}><b>${esc(k.v.startsWith('mee-') ? tl('Meedoen', 'Join in') : k.v.startsWith('niet-') ? tl('Niet meedoen', 'Do not join') : k.label)}</b>${k.sub ? `<span>${esc(k.sub)}</span>` : ''}${k.chips?.length ? `<span class="chips">${k.chips.map((c) => `<i class="chip ${c.pos ? 'pos' : 'neg'}">${esc(c.t)}</i>`).join('')}</span>` : ''}</button>`).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -135,7 +149,7 @@ function kaart(v: Vraag, kiezen: boolean): string {
   if (!kamer) return;
   const ok = await verbind();
   if (!ok) { app.innerHTML = `<section class="blok"><h1>${tl('Geen verbinding', 'No connection')}</h1><p>${tl('Controleer je internet en probeer het opnieuw.', 'Check your internet connection and try again.')}</p></section>`; return; }
-  if (mijnTeam != null) meldAan(kamer, mijnTeam);
+  if (mijnTeam != null) afmelden = await meldAan(kamer, mijnTeam);
   volgStaat(kamer, (st) => {
     staat = st;
     document.documentElement.lang = st?.taal ?? 'nl';

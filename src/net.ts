@@ -20,7 +20,7 @@ const CONFIG = {
   appId: '1:200909516112:web:abe1ade0a585ca30fc9055',
 };
 
-export interface Knop { v: string; label: string; sub?: string; uit?: boolean }
+export interface Knop { v: string; label: string; sub?: string; uit?: boolean; /** effectjes, bijv. 'Duurzaamheid +1' (positief of negatief) */ chips?: { t: string; pos: boolean }[] }
 
 /** Wat er nu gekozen moet worden, en door wie. */
 export interface Vraag {
@@ -121,12 +121,14 @@ export function volgStaat(kamer: string, cb: (s: Staat2 | null) => void) {
 }
 
 /** Speler: aanmelden bij een team (blijft staan zolang de pagina open is). */
-export async function meldAan(kamer: string, team: number): Promise<void> {
-  if (!db || !mod) return;
+export async function meldAan(kamer: string, team: number): Promise<() => void> {
+  if (!db || !mod) return () => undefined;
   const id = Math.random().toString(36).slice(2, 10);
   const r = mod.ref(db, pad(kamer, `v2spelers/${id}`));
   await mod.set(r, { team, at: Date.now() }).catch(() => undefined);
   mod.onDisconnect(r).remove().catch(() => undefined);
+  /** afmelden (bij een ander team kiezen) */
+  return () => { mod!.remove(r).catch(() => undefined); };
 }
 
 /** Speler: keuze doorgeven aan het hoofdscherm. */

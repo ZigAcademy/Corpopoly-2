@@ -1,16 +1,18 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import './style.css';
 import { vernieuwIconen, icoonPlaatje, bouwBord, vakPositie, RING } from './board';
 import { ComplexView, LABELS, type ComplexStaat } from './complex';
 import { laadKenney, maakPion, pionAnim, tikPion } from './models';
 import { figuurPlaatje, schoneNaam } from './figuren';
+import { houdWakker, kanVolledigScherm, isVolledigScherm, wisselVolledigScherm } from './wakker';
 import { speel, geluidAan, zetGeluid, geluidStatus, type Geluid } from './geluid';
-import { VAKKEN, PIJLERS, COMPLEX_NAMEN, KAARTEN, INVESTERINGEN, WIJKPROJECT, AFSPRAAK_BONUS, type Kaart, type Effect, type Optie, type Investering } from './content';
+import { VAKKEN, PIJLERS, COMPLEX_NAMEN, KAARTEN, INVESTERINGEN, AFSPRAAK_BONUS, type Kaart, type Effect, type Optie, type Investering, type Wijkproject } from './content';
 import {
   nieuwSpel, score, eindScore, zwaksteRij, trekKaart, trekKennis, kaart, doelComplex, gaatOverComplex, pasToe, langsStart, waarde,
-  magInvesteren, investeer, eindafrekening, betaalbareOpties, isBoekmoment, afspraakBehaald, koploper, STANDAARD_NAMEN, STANDAARD_NAMEN_EN, standaardNamen, FIGUREN, type Team, type Staat,
+  magInvesteren, investeer, reactieWaarde, trekWijkproject, eindafrekening, betaalbareOpties, isBoekmoment, afspraakBehaald, koploper, STANDAARD_NAMEN, STANDAARD_NAMEN_EN, standaardNamen, FIGUREN, type Team, type Staat,
 } from './game';
-import { THEME, WORLD, TEAM_COLORS } from './theme';
+import { WORLD, TEAM_COLORS } from './theme';
 import { PERSONAS, kiesOptie, kiesInvestering, doetMeeWijk, KENNIS_GOED, type Stijl } from './bot';
 import { verbind, nieuweKamercode, publiceer, luisterNaarActies, luisterNaarSpelers, type Vraag, type Actie, type Staat2 } from './net';
 import QRCode from 'qrcode';
@@ -195,22 +197,33 @@ function werkWijkBij() {
 }
 
 /* ---------------- dobbelsteen ---------------- */
+/** Klassieke dobbelsteen (zoals bij Mens-erger-je-niet): ivoorwit, zwarte ogen die iets verzonken lijken. */
 function ogenTextuur(n: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = THEME.navy;
-  const P: Record<number, number[][]> = { 1: [[64, 64]], 2: [[36, 36], [92, 92]], 3: [[34, 34], [64, 64], [94, 94]], 4: [[36, 36], [92, 36], [36, 92], [92, 92]], 5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]], 6: [[36, 30], [92, 30], [36, 64], [92, 64], [36, 98], [92, 98]] };
-  for (const [x, y] of P[n]) { g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#FBF7EC';
+  g.fillRect(0, 0, 256, 256);
+  const P: Record<number, number[][]> = { 1: [[128, 128]], 2: [[72, 72], [184, 184]], 3: [[68, 68], [128, 128], [188, 188]], 4: [[72, 72], [184, 72], [72, 184], [184, 184]], 5: [[68, 68], [188, 68], [128, 128], [68, 188], [188, 188]], 6: [[72, 60], [184, 60], [72, 128], [184, 128], [72, 196], [184, 196]] };
+  const r = n === 1 ? 30 : 23;
+  for (const [x, y] of P[n]) {
+    // licht randje onder het oog (verzonken), dan het zwarte oog met een zacht verloop
+    g.fillStyle = 'rgba(255,255,255,.9)';
+    g.beginPath(); g.arc(x + 2, y + 3, r + 2, 0, Math.PI * 2); g.fill();
+    const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    gr.addColorStop(0, '#2A2A2A');
+    gr.addColorStop(1, '#0B0B0B');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 // BoxGeometry-volgorde: +x, -x, +y, -y, +z, -z
 const OGEN = [3, 4, 1, 6, 2, 5];
-const dobbel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), OGEN.map((n) => new THREE.MeshStandardMaterial({ map: ogenTextuur(n), roughness: 0.4 })));
+const dobbel = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.7, 0.7, 4, 0.1), OGEN.map((n) => new THREE.MeshStandardMaterial({ map: ogenTextuur(n), roughness: 0.35 })));
 dobbel.castShadow = true;
 dobbel.visible = false;
 scene.add(dobbel);
@@ -379,7 +392,13 @@ function koppelTaalKnoppen(el: HTMLElement, herteken: () => void) {
 }
 const invT = (inv: Investering) => (taal() === 'en' ? inv.en : inv);
 const afsT = (t: Team) => (taal() === 'en' ? t.afspraak.en : t.afspraak);
-const wijkT = () => (taal() === 'en' ? WIJKPROJECT.en : WIJKPROJECT);
+const wijkT = (w: Wijkproject) => (taal() === 'en' ? { ...w, ...w.en } : w);
+/** Effect als leesbare tekst, bijv. 'Tevredenheid +2 en Compliance +1'. */
+function effectTekst(e: Effect): string {
+  const delen = PIJLERS.filter((p) => e.pijlers?.[p.key]).map((p) => `${pijlerNaam(p)} ${teller(e.pijlers![p.key]!)}`);
+  if (e.geld) delen.push(`budget ${teller(e.geld)}`);
+  return delen.length > 1 ? `${delen.slice(0, -1).join(', ')} ${tl('en', 'and')} ${delen[delen.length - 1]}` : delen[0] ?? '';
+}
 const prijsTekst = (g: number) => (g < 0 ? tl(`Kost ${-g}`, `Costs ${-g}`) : g > 0 ? tl(`Levert ${g} op`, `Earns ${g}`) : tl('Kost niets', 'Costs nothing'));
 
 function teller(v: number) { return v > 0 ? `+${v}` : `${v}`; }
@@ -481,9 +500,12 @@ let huidig: { token: string; el: HTMLElement; selector: string; wie: number; vra
 function vraagUit(token: string, el: HTMLElement, selector: string, wie: number): Vraag {
   const knoppen = [...el.querySelectorAll<HTMLButtonElement>(selector)].map((b) => {
     const kop = b.querySelector('b');
-    const sub = kop ? [...b.querySelectorAll(':scope > span, .inv-tekst > span')].map((x) => x.textContent?.trim()).filter(Boolean).join(' · ') : '';
+    // investering: alleen de uitlegregel (kosten en effectjes gaan apart mee); optie: de tekst en de prijs
+    const regels = b.querySelector('.inv-tekst') ? b.querySelectorAll('.inv-tekst > span:not(.chips)') : b.querySelectorAll(':scope > span');
+    const sub = kop ? [...regels].map((x) => x.textContent?.trim()).filter(Boolean).join(' · ') : '';
     const kosten = b.querySelector('.kosten')?.textContent;
-    return { v: b.dataset.v ?? '', label: ((kosten ? `${kosten} · ` : '') + (kop?.textContent ?? b.textContent ?? '')).trim(), ...(sub ? { sub } : {}), uit: b.disabled };
+    const chipLijst = [...b.querySelectorAll<HTMLElement>('.chip')].map((c) => ({ t: c.textContent?.trim() ?? '', pos: c.classList.contains('pos') }));
+    return { v: b.dataset.v ?? '', label: ((kosten ? `${tl('Kost', 'Costs')} ${kosten} · ` : '') + (kop?.textContent ?? b.textContent ?? '')).trim(), ...(sub ? { sub } : {}), ...(chipLijst.length ? { chips: chipLijst } : {}), uit: b.disabled };
   });
   const img = el.querySelector<HTMLImageElement>('.kaart-beeld');
   // na een keuze: toon de uitkomst (gekozen optie, effecten, uitleg) op de teamlaptop
@@ -665,6 +687,9 @@ async function introScherm() {
 
 /* ---------------- uitlegfilm: zo werkt het en zo verdien je punten ---------------- */
 let filmHerteken: (() => void) | null = null;
+/** De uitleg toont kaart A als voorbeeld; die komt dan niet meer in het spel (anders lijkt het een herhaling). */
+let filmGezien = false;
+const FILM_KAART = 'A';
 async function uitlegFilm() {
   const film = $('film');
   let stoppen = false;
@@ -720,7 +745,7 @@ async function uitlegFilm() {
       tekst: tl('Je ziet wat een optie kost, en je kunt alleen kiezen wat je kunt betalen. Wat het oplevert, zie je pas na je keuze. Een makkelijke keuze kan later terugkomen als addertje.', 'You see what an option costs, and you can only choose what you can afford. What it brings, you only see after your choice. An easy choice can come back later as a catch.'),
       actie: async () => {
         clearInterval(wip);
-        const k = KAARTEN.find((x) => x.id === 'A') ?? KAARTEN[0];
+        const k = KAARTEN.find((x) => x.id === FILM_KAART) ?? KAARTEN[0];
         const el = $('kaart');
         el.className = 'kaart soort-opdracht';
         el.innerHTML = `${kaartKop(beeldUrl(k.beeld), tl('Voorbeeld · Opdracht', 'Example · Task'), kt(k).titel)}<p>${kt(k).tekst}</p>
@@ -760,6 +785,7 @@ async function uitlegFilm() {
   ];
 
   const stappen = maakStappen();
+  filmGezien = true;
   film.classList.add('zicht');
   document.body.classList.add('film-aan');
   for (let i = 0; i < stappen.length && !stoppen; i++) {
@@ -793,13 +819,22 @@ async function uitlegFilm() {
   await terugNaarOverzicht();
 }
 
-async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots: (Stijl | null)[]; figuren: string[] }> {
-  let aantal = 4;
-  let beurten = 9;
+type Instelling = { namen: string[]; beurten: number; bots: (Stijl | null)[]; figuren: string[] };
+/** Teams instellen. Met `vorig` (terug vanaf de prestatieafspraken) staat alles nog zoals het was. */
+async function instelScherm(vorig?: Instelling): Promise<Instelling> {
+  let aantal = vorig?.namen.length ?? 4;
+  let beurten = vorig?.beurten ?? 9;
   const namen = standaardNamen();
   /** per team: null = mensen, anders de index van de computertegenstander in PERSONAS */
   const wie: (number | null)[] = [null, null, null, null];
   const figuren = FIGUREN.slice(0, 4);
+  vorig?.namen.forEach((n, i) => {
+    namen[i] = n;
+    figuren[i] = vorig.figuren[i] ?? figuren[i];
+    const b = vorig.bots[i];
+    wie[i] = b ? PERSONAS.findIndex((p) => p.stijl === b && p.naam === n) : null;
+    if (wie[i] === -1) wie[i] = PERSONAS.findIndex((p) => p.stijl === b);
+  });
   /** van welk team staat de poppetjeskiezer open? */
   let kiesVoor: number | null = null;
   const el = toonScherm('');
@@ -886,16 +921,20 @@ async function instelScherm(): Promise<{ namen: string[]; beurten: number; bots:
   };
 }
 
-async function afsprakenScherm() {
+/** Prestatieafspraken tonen. Geeft 'terug' als de spelleider terug wil naar Teams instellen. */
+async function afsprakenScherm(): Promise<'ok' | 'terug'> {
   const el = toonScherm(`
     <h1>${tl('Prestatieafspraken', 'Performance agreements')}</h1>
     <p class="lead">${tl(`Elk team heeft met de gemeente en de huurders één afspraak gemaakt. Haal je die aan het eind van het spel, dan krijg je +${AFSPRAAK_BONUS} punten.`, `Each team has made one agreement with the municipality and the tenants. Meet it by the end of the game and you get +${AFSPRAAK_BONUS} points.`)}</p>
     <div class="afspraken">${s.teams.map((t) => `<div class="afspraak-kaart" style="--team:${t.kleur}"><div class="wie"><span class="stip"></span>${esc(t.naam)}</div><b>${afsT(t).titel}</b><p>${afsT(t).tekst}</p></div>`).join('')}</div>
     ${online ? `<h2>${tl('Doe mee met jullie laptop', 'Join with your laptop')}</h2><div id="meedoenHier">${await meedoenBlok()}</div>` : ''}
-    <div class="acties"><button class="cta" data-v="ok">${tl('Begin!', 'Start!')}</button></div>`);
+    <div class="acties"><button class="kies" data-v="terug">${tl('Terug naar teams instellen', 'Back to team setup')}</button><button class="cta" data-v="ok">${tl('Begin!', 'Start!')}</button></div>`);
   const ververs = setInterval(async () => { const h = document.getElementById('meedoenHier'); if (h) h.innerHTML = await meedoenBlok(); else clearInterval(ververs); }, 2000);
-  await wachtOpKeuze(el, 'button');
+  const v = await wachtOpKeuze(el, '.acties button');
+  clearInterval(ververs);
+  if (v === 'terug') return 'terug';
   verbergScherm();
+  return 'ok';
 }
 
 /* ---------------- kaarten ---------------- */
@@ -1003,21 +1042,47 @@ async function toonKaart(k: Kaart, t: Team, complex: number | null, rivaal: Team
     ${botRegel(t, opties ? tl('denkt na', 'is thinking') : tl('leest de kaart', 'is reading the card'))}`;
   await onthul(el, `kaart soort-${k.soort}`, html, beeldUrl(k.beeld), soortTekst, tk.titel);
   if (t.bot) botKlik(el, opties ? String(kiesOptie(t.bot, t, opties, betaalbaar)) : 'ok', opties ? BOT.lezen : BOT.verder);
-  const v = await wachtOpKeuze(el, opties ? '.optie:not(:disabled)' : 'button');
+  // 'Verder' (kaart zonder keuze) drukt de spelleider op het grote scherm; kiezen doet het team
+  const v = await wachtOpKeuze(el, opties ? '.optie:not(:disabled)' : 'button', opties ? undefined : -2);
+  if (opties) markeerKeuze(el, v, t);
   return opties ? opties[Number(v)] : null;
+}
+
+/** Laat de opties staan, met de gekozen optie duidelijk gemarkeerd in de teamkleur. */
+function markeerKeuze(el: HTMLElement, v: string, t: Team, goedV?: string) {
+  el.querySelector('.botregel')?.remove();
+  const lijst = el.querySelector<HTMLElement>('.opties');
+  if (!lijst) return;
+  lijst.classList.add('beslist');
+  lijst.style.setProperty('--team', t.kleur);
+  lijst.querySelectorAll<HTMLButtonElement>('.optie').forEach((b) => {
+    b.disabled = true;
+    b.classList.remove('bot-keuze');
+    const gekozen = b.dataset.v === v;
+    b.classList.toggle('gekozen-optie', gekozen);
+    b.classList.toggle('niet-gekozen', !gekozen);
+    if (goedV != null && b.dataset.v === goedV) b.classList.add('goed-antwoord');
+    if (gekozen) b.insertAdjacentHTML('afterbegin', `<em class="gekozen-door">${tl('Gekozen door', 'Chosen by')} ${esc(t.naam)}</em>`);
+  });
 }
 
 async function toonUitkomst(k: Kaart, o: Optie, addertje: boolean, gebufferd: boolean) {
   const el = $('kaart');
   const tx = ot(k, o);
   el.querySelector('.botregel')?.remove();
-  el.querySelector('.opties')!.outerHTML = `<div class="uitkomst"><div class="gekozen">${tx.titel}</div><div class="chips">${chips(o.effect)}</div>
+  el.querySelector('.opties')!.insertAdjacentHTML('afterend', `<div class="uitkomst"><div class="gekozen">${tl('Gevolg van', 'Result of')} ${tx.titel}</div><div class="chips">${chips(o.effect)}</div>
     ${tx.uitleg ? `<p class="uitleg">${tx.uitleg}</p>` : ''}
     ${gebufferd ? `<p class="tip">${tl('Je huurdersavond werkte als buffer: 1 punt minder verlies aan tevredenheid.', 'Your tenant evening worked as a buffer: 1 point less lost in satisfaction.')}</p>` : ''}
     ${addertje ? `<p class="adder-tip">${tl('Er ligt iets klaar… Deze keuze kan later nog terugkomen.', 'Something is waiting… This choice may come back later.')}</p>` : ''}
-    <button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button></div>`;
+    <button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button></div>`);
+  toonOnderin(el);
   if (actiefTeam().bot) botKlik(el, 'ok', BOT.verder);
-  await wachtOpKeuze(el, '.uitkomst button');
+  await wachtOpKeuze(el, '.uitkomst button', -2);
+}
+
+/** Scroll het kaartpaneel zo dat de uitkomst (en de Verder-knop) in beeld is. */
+function toonOnderin(el: HTMLElement) {
+  requestAnimationFrame(() => el.querySelector('.uitkomst')?.scrollIntoView({ block: 'nearest', behavior: MINDER_BEWEGING ? 'auto' : 'smooth' }));
 }
 
 function verbergKaart() { $('kaart').className = 'kaart verborgen'; }
@@ -1193,40 +1258,46 @@ async function kennisDuel(ti: number) {
     const fout = opties.map((_, i) => i).filter((i) => i !== goedIdx);
     botKlik(el, String(Math.random() < KENNIS_GOED ? goedIdx : fout[Math.floor(Math.random() * fout.length)]), BOT.lezen);
   }
-  const keuze = opties[Number(await wachtOpKeuze(el, '.optie'))];
+  const kv = await wachtOpKeuze(el, '.optie');
+  const keuze = opties[Number(kv)];
   const goed = keuze === q.goed;
+  markeerKeuze(el, kv, t, String(opties.indexOf(q.goed)));
   const effect: Effect = goed ? { geld: 2, pijlers: { comp: 1 } } : { geld: -1 };
   pasToe(t, effect, null);
   if (goed && rival) rival.geld -= 1;
   t.historie.push({ titel: duelNaam, keuze: goed ? tl('Goed antwoord', 'Correct answer') : tl('Fout antwoord', 'Wrong answer'), waarde: goed ? 1.5 : -0.25 });
   renderTeams();
-  el.querySelector('.botregel')?.remove();
-  el.querySelector('.opties')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${goed ? '' : 'fout'}">${goed ? tl('Goed!', 'Correct!') : tl('Helaas, niet goed.', 'Sorry, that is not right.')}</div>
+  el.querySelector('.opties')!.insertAdjacentHTML('afterend', `<div class="uitkomst"><div class="gekozen ${goed ? '' : 'fout'}">${goed ? tl('Goed!', 'Correct!') : tl('Helaas, niet goed.', 'Sorry, that is not right.')}</div>
     ${goed ? '' : `<p>${tl('Het goede antwoord', 'The right answer')}: <b>${q.goed}</b>.</p>`}<p>${q.uitleg}</p>
     <div class="chips">${chips(effect)}${goed && rival ? `<span class="chip neg">${esc(rival.naam)}: budget −1</span>` : ''}</div>
-    <button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button></div>`;
+    <button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button></div>`);
+  toonOnderin(el);
   if (t.bot) botKlik(el, 'ok', BOT.verder);
-  await wachtOpKeuze(el, '.uitkomst button');
+  await wachtOpKeuze(el, '.uitkomst button', -2);
   verbergKaart();
   if (goed && rival) reageer(s.teams.indexOf(rival), -1);
   await reactieMoment(ti, goed ? 1 : -1, goed ? 'goed' : 'fout');
 }
 
 /* ---------------- wijkproject ---------------- */
-async function wijkProject() {
+async function wijkProject(w: Wijkproject = trekWijkproject(s)) {
   const el = $('kaart');
   const mee = new Set<number>();
-  s.teams.forEach((t, i) => { if (t.bot && doetMeeWijk(t.bot, t, WIJKPROJECT.kosten)) mee.add(i); });
+  s.teams.forEach((t, i) => { if (t.bot && doetMeeWijk(t.bot, t, w.kosten)) mee.add(i); });
   const alleenComputer = s.teams.every((t) => t.bot);
   const beeld = beeldUrl('leefbaarheid-1');
-  const wt = wijkT();
+  const wt = wijkT(w);
+  const nodig = Math.ceil(s.teams.length / 2);
+  const spanning = tl(
+    `Doen minstens ${nodig} van de ${s.teams.length} teams mee, dan krijgt iedereen ${effectTekst(w.iedereen)}, ook wie niet meebetaalde. De meebetalers krijgen er ${effectTekst(w.meebetalers)} bij. Lukt het niet, dan krijgen de meebetalers hun geld terug, maar ${wt.mislukt}: iedereen ${effectTekst(w.teWeinig)}.`,
+    `If at least ${nodig} of the ${s.teams.length} teams join in, everyone gets ${effectTekst(w.iedereen)}, even those who did not pay. Those who paid also get ${effectTekst(w.meebetalers)}. If it fails, those who paid get their money back, but ${wt.mislukt}: everyone ${effectTekst(w.teWeinig)}.`);
   const wijkLabel = tl('Wijkproject · alle teams', 'Neighbourhood project · all teams');
   const teken = () => {
     el.innerHTML = `${kaartKop(beeld, wijkLabel, wt.titel)}
-      <p>${wt.tekst}</p><p class="spanning">${wt.spanning}</p>
+      <p>${wt.tekst}</p><p class="spanning">${spanning}</p>
       <div class="wijkkeuzes">${s.teams.map((t, i) => `<div class="wk" style="--team:${t.kleur}"><span class="stip"></span><span class="wk-naam">${esc(t.naam)}${t.bot ? ' <span class="botlabel">computer</span>' : ''}</span>
         ${t.bot ? `<span class="wk-bot ${mee.has(i) ? 'ja' : 'nee'}">${mee.has(i) ? tl('doet mee', 'joins in') : tl('doet niet mee', 'stays out')}</span>`
-          : `<button class="kies ${mee.has(i) ? 'aan' : ''}" data-v="mee-${i}" ${t.geld < WIJKPROJECT.kosten ? `disabled title="${tl('Te weinig budget', 'Not enough budget')}"` : ''}>${tl('Meedoen', 'Join in')}</button><button class="kies ${mee.has(i) ? '' : 'aan'}" data-v="niet-${i}">${tl('Niet', 'No')}</button>`}</div>`).join('')}</div>
+          : `<button class="kies ${mee.has(i) ? 'aan' : ''}" data-v="mee-${i}" ${t.geld < w.kosten ? `disabled title="${tl('Te weinig budget', 'Not enough budget')}"` : ''}>${tl('Meedoen', 'Join in')}</button><button class="kies ${mee.has(i) ? '' : 'aan'}" data-v="niet-${i}">${tl('Niet', 'No')}</button>`}</div>`).join('')}</div>
       <button class="cta" data-v="klaar">${tl('Keuzes vastleggen', 'Confirm choices')}</button>`;
   };
   teken();
@@ -1239,26 +1310,29 @@ async function wijkProject() {
     if (wat === 'mee') mee.add(Number(i)); else mee.delete(Number(i));
     teken();
   }
-  const nodig = Math.ceil(s.teams.length / 2);
   const gelukt = mee.size >= nodig;
+  const voor = s.teams.map(score);
   s.teams.forEach((t, i) => {
     if (gelukt) {
-      pasToe(t, { pijlers: { sat: 2 } }, null);
-      if (mee.has(i)) pasToe(t, { geld: -WIJKPROJECT.kosten, pijlers: { comp: 1 } }, null);
+      pasToe(t, w.iedereen, null);
+      if (mee.has(i)) pasToe(t, { ...w.meebetalers, geld: (w.meebetalers.geld ?? 0) - w.kosten }, null);
     } else {
-      pasToe(t, { pijlers: { sat: -1 } }, null);
+      pasToe(t, w.teWeinig, null);
     }
-    t.historie.push({ titel: wt.titel, keuze: mee.has(i) ? tl('Meebetaald', 'Contributed') : tl('Niet meebetaald', 'Did not contribute'), waarde: gelukt ? (mee.has(i) ? 2.25 : 2) : -1 });
+    t.historie.push({ titel: wt.titel, keuze: mee.has(i) ? tl('Meebetaald', 'Contributed') : tl('Niet meebetaald', 'Did not contribute'), waarde: waarde(gelukt ? w.iedereen : w.teWeinig) + (gelukt && mee.has(i) ? 0.25 : 0) });
   });
   werkWijkBij();
   renderTeams();
-  s.teams.forEach((_, i) => reageer(i, gelukt ? 1 : -1));
+  s.teams.forEach((t, i) => reageer(i, reactieWaarde(t, voor[i], gelukt ? w.iedereen : w.teWeinig)));
   speel(gelukt ? 'wijk-goed' : 'wijk-mis');
-  el.querySelector('.wijkkeuzes')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${gelukt ? '' : 'fout'}">${gelukt ? tl(`Gelukt! ${mee.size} van de ${s.teams.length} teams betalen mee.`, `Success! ${mee.size} of the ${s.teams.length} teams contribute.`) : tl(`Niet gelukt: maar ${mee.size} van de ${s.teams.length} teams doen mee (${nodig} nodig).`, `Not enough: only ${mee.size} of the ${s.teams.length} teams join in (${nodig} needed).`)}</div>
-    <p>${gelukt ? tl('De speeltuin komt er. Iedereen Tevredenheid +2; de meebetalers ook Compliance +1 (en budget −3).', 'The playground is coming. Everyone Satisfaction +2; contributors also Compliance +1 (and budget −3).') : tl('De buurt is teleurgesteld: iedereen Tevredenheid −1.', 'The neighbourhood is disappointed: everyone Satisfaction −1.')}</p></div>`;
-  el.querySelector<HTMLButtonElement>('button[data-v="klaar"]')!.outerHTML = `<button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button>`;
+  el.querySelectorAll<HTMLButtonElement>('.wijkkeuzes button').forEach((b) => (b.disabled = true));
+  el.querySelector<HTMLButtonElement>('button[data-v="klaar"]')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${gelukt ? '' : 'fout'}">${gelukt ? tl(`Gelukt! ${mee.size} van de ${s.teams.length} teams betalen mee.`, `Success! ${mee.size} of the ${s.teams.length} teams contribute.`) : tl(`Niet gelukt: maar ${mee.size} van de ${s.teams.length} teams doen mee (${nodig} nodig).`, `Not enough: only ${mee.size} of the ${s.teams.length} teams join in (${nodig} needed).`)}</div>
+    <p>${gelukt ? tl('Iedereen', 'Everyone') : tl(`Jammer, ${wt.mislukt}. Iedereen`, `Too bad, ${wt.mislukt}. Everyone`)}:</p><div class="chips">${chips(gelukt ? w.iedereen : w.teWeinig)}</div>
+    ${gelukt && mee.size ? `<p>${tl('De meebetalers ook', 'Contributors also')}:</p><div class="chips">${chips({ ...w.meebetalers, geld: (w.meebetalers.geld ?? 0) - w.kosten })}</div>` : ''}
+    <button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button></div>`;
+  toonOnderin(el);
   if (alleenComputer) botKlik(el, 'ok', BOT.verder);
-  await wachtOpKeuze(el, 'button[data-v="ok"]');
+  await wachtOpKeuze(el, 'button[data-v="ok"]', -2);
   verbergKaart();
 }
 
@@ -1271,13 +1345,14 @@ async function verwerkAddertjes(team: number, alles = false) {
     const k = kaart(a.kaartId);
     if (a.complex != null) await zoomOpComplex(team, a.complex);
     await toonKaart(k, t, a.complex);
+    const voor = score(t);
     pasToe(t, k.effect ?? {}, a.complex);
     t.historie.push({ titel: kt(k).titel, keuze: tl('Het addertje kwam terug', 'The catch came back'), waarde: waarde(k.effect ?? {}) });
     if (a.complex != null) views[team][a.complex].werkBij(true, t.pijlers.sat);
     renderTeams();
     verbergKaart();
     if (focus) await terugNaarOverzicht();
-    await reactieMoment(team, waarde(k.effect ?? {}), null);
+    await reactieMoment(team, reactieWaarde(t, voor, k.effect ?? {}), null);
   }
 }
 
@@ -1307,7 +1382,9 @@ async function beurt(bonus = false) {
     const ci = gaatOverComplex(k) ? doelComplex(t, k) : null;
     if (ci != null) await zoomOpComplex(team, ci);
     const o = (await toonKaart(k, t, ci))!;
+    const voor = score(t);
     const gebufferd = pasToe(t, o.effect, ci);
+    const reactie = reactieWaarde(t, voor, o.effect);
     let addertje = false;
     if (o.risico && Math.random() < o.risico.kans) {
       t.addertjes.push({ kaartId: o.risico.vervolg, opBeurt: t.beurten + o.risico.naBeurten, complex: ci });
@@ -1319,13 +1396,15 @@ async function beurt(bonus = false) {
     await toonUitkomst(k, o, addertje, gebufferd);
     verbergKaart();
     if (focus) await terugNaarOverzicht();
-    await reactieMoment(team, waarde(o.effect));
+    await reactieMoment(team, reactie);
   } else if (keuzeKaart) {
     // shock zonder keuze: raakt alle teams
     await toonKaart(keuzeKaart, t, null);
-    for (const tt of keuzeKaart.sectorbreed ? s.teams : [t]) pasToe(tt, keuzeKaart.effect ?? {}, null);
+    const geraakt = keuzeKaart.sectorbreed ? s.teams : [t];
+    const voorS = geraakt.map(score);
+    geraakt.forEach((tt) => pasToe(tt, keuzeKaart.effect ?? {}, null));
     verbergKaart();
-    s.teams.forEach((tt, i) => { if (keuzeKaart.sectorbreed || tt === t) reageer(i, waarde(keuzeKaart.effect ?? {})); });
+    geraakt.forEach((tt, j) => reageer(s.teams.indexOf(tt), reactieWaarde(tt, voorS[j], keuzeKaart.effect ?? {})));
   } else if (soort === 'kans') {
     const k = trekKaart(s, 'kans');
     const ci = Math.floor(Math.random() * t.complexen.length);
@@ -1333,15 +1412,17 @@ async function beurt(bonus = false) {
     const rivaal = k.koploper ? koploper(s, t) : null;
     if (opComplex) await zoomOpComplex(team, ci);
     await toonKaart(k, t, opComplex ? ci : null, rivaal);
+    const voorK = s.teams.map(score);
     for (const tt of k.sectorbreed ? s.teams : [t]) pasToe(tt, k.effect ?? {}, tt === t ? ci : null);
     if (rivaal && k.koploper) pasToe(rivaal, k.koploper, null);
+    const rk = (i: number, e: Effect) => reactieWaarde(s.teams[i], voorK[i], e);
     views[team][ci].werkBij(true, t.pijlers.sat);
     renderTeams();
     verbergKaart();
     if (focus) await terugNaarOverzicht();
-    s.teams.forEach((tt, i) => { if (k.sectorbreed && tt !== t) reageer(i, waarde(k.effect ?? {})); });
-    if (rivaal && k.koploper) reageer(s.teams.indexOf(rivaal), waarde(k.koploper));
-    await reactieMoment(team, waarde(k.effect ?? {}));
+    s.teams.forEach((tt, i) => { if (k.sectorbreed && tt !== t) reageer(i, rk(i, k.effect ?? {})); });
+    if (rivaal && k.koploper) reageer(s.teams.indexOf(rivaal), rk(s.teams.indexOf(rivaal), k.koploper));
+    await reactieMoment(team, rk(team, k.effect ?? {}));
   } else if (soort === 'kennis') {
     await kennisDuel(team);
   } else if (soort === 'wijk') {
@@ -1542,6 +1623,23 @@ function tekenGeluidKnop() {
   b.onclick = () => { zetGeluid(!geluidAan()); tekenGeluidKnop(); if (geluidAan()) speel('goed', { volume: 0.6 }); };
 }
 
+/** Knop rechtsboven: volledig scherm aan of uit. */
+function tekenSchermKnop() {
+  const b = document.getElementById('schermKnop') as HTMLButtonElement | null;
+  if (!b || !kanVolledigScherm()) return;
+  b.hidden = false;
+  const vol = isVolledigScherm();
+  const icoon = vol
+    ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${icoon}</svg><span>${vol ? tl('Scherm verkleinen', 'Exit full screen') : tl('Volledig scherm', 'Full screen')}</span>`;
+  b.setAttribute('aria-pressed', String(vol));
+  b.title = tl('Volledig scherm; het scherm gaat niet op slot of in slaap', 'Full screen; the screen will not lock or sleep');
+  b.onclick = () => void wisselVolledigScherm();
+}
+document.addEventListener('fullscreenchange', () => { tekenSchermKnop(); resize(); });
+houdWakker();
+
 function vertaalVast() {
   const schaal = LABELS.map((l) => `<i class="lb lb-${l}">${l}</i>`).join('');
   const leg = $('legenda');
@@ -1551,6 +1649,7 @@ function vertaalVast() {
   tk.textContent = taal() === 'en' ? 'Nederlands' : 'English';
   tk.onclick = () => zetTaal(taal() === 'en' ? 'nl' : 'en');
   tekenGeluidKnop();
+  tekenSchermKnop();
   const mk = document.getElementById('meedoenKnop');
   if (mk && !mk.hidden) mk.textContent = `${tl('Meedoen', 'Join')} · ${kamer}`;
 }
@@ -1583,16 +1682,22 @@ Object.assign(window, {
   testInvest: investeringsRonde,
   testAdder: (ti: number, id: string, ci: number | null = 0) => { s.teams[ti].addertjes.push({ kaartId: id, opBeurt: 0, complex: ci }); return verwerkAddertjes(ti); },
   testZoom: zoomOpComplex,
+  testViews: () => views,
+  testLabels: (label: number) => { s.teams.forEach((t, i) => t.complexen.forEach((c, j) => { c.label = label; views[i][j]?.werkBij(false, t.pijlers.sat); })); },
   testGeluid: geluidStatus,
 });
 if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();
-const keuze = await instelScherm();
-s = nieuwSpel(keuze.namen, keuze.beurten, keuze.bots, keuze.figuren);
-bouwWijken();
-renderTeams();
-tempoKnop();
-await afsprakenScherm();
+let keuze: Instelling | undefined;
+for (;;) {
+  keuze = await instelScherm(keuze);
+  s = nieuwSpel(keuze.namen, keuze.beurten, keuze.bots, keuze.figuren);
+  if (filmGezien) s.gezien.push(FILM_KAART);
+  bouwWijken();
+  renderTeams();
+  tempoKnop();
+  if ((await afsprakenScherm()) === 'ok') break;
+}
 toast(tl('<b>Welkom in de wijk!</b><br>Complexen in de steigers hebben achterstallig onderhoud. Dat kost elke ronde geld.', '<b>Welcome to the neighbourhood!</b><br>Complexes in scaffolding have overdue maintenance. That costs money every round.'), 5000);
 setTimeout(() => (document.getElementById('legenda') as HTMLDetailsElement).removeAttribute('open'), 45000);
 beurt();
