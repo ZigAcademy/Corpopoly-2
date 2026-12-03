@@ -33,7 +33,18 @@ const VAK_KLEUR: Record<VakSoort, string> = {
   wijk: '#2F9E8F',
 };
 
+/** Het icoon van een vakje als plaatje (voor de uitleg), precies zoals op het bord. */
+export function icoonPlaatje(soort: VakSoort): string {
+  return tekenIcoon(soort).toDataURL('image/png');
+}
+
 function icoonTextuur(soort: VakSoort): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(tekenIcoon(soort));
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function tekenIcoon(soort: VakSoort): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
@@ -80,9 +91,7 @@ function icoonTextuur(soort: VakSoort): THREE.CanvasTexture {
     g.textBaseline = 'middle';
     g.fillText('START', 64, 66);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return c;
 }
 
 export interface Bord {

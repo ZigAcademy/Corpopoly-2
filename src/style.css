@@ -323,3 +323,17 @@ img.vlieg { position: fixed; z-index: 20; border-radius: 12px; transition: left 
 .wk-bot.nee { background: #F3F4F6; color: var(--grey); }
 body.zoom .legenda { display: none; }
 .sym.bufferlabel { width: auto; padding: 0 6px; background: #E3F4E9; color: var(--pos); font-size: 10px; border-radius: 999px; }
+/* uitlegfilm: plaatjes in plaats van platte tekst */
+.film-uitleg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.fu-item { background: var(--tint); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 14px; line-height: 1.35; }
+.fu-bord { display: inline-flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 6px 10px; box-shadow: 0 2px 8px rgba(21,35,48,.18); font-size: 16px; }
+.fu-bord .lb, .fu-schaal .lb { width: 26px; height: 26px; font-size: 15px; border-radius: 6px; }
+.fu-uitroep { width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.fu-schaal { display: flex; gap: 3px; }
+.fu-steiger { width: 44px; height: 38px; border-radius: 6px; }
+.film-vakken { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+.fv { background: var(--tint); border-radius: 14px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 13px; line-height: 1.3; }
+.fv img { width: 54px; height: 54px; border-radius: 50%; box-shadow: 0 2px 6px rgba(21,35,48,.25); border: 2px solid #fff; }
+.fv b { font-size: 14px; color: var(--navy); }
+.fv span { color: var(--grey); }
+@media (max-width: 700px) { .film-uitleg { grid-template-columns: 1fr; } .film-vakken { grid-template-columns: repeat(3, 1fr); } }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { vernieuwIconen, bouwBord, vakPositie, RING } from './board';
+import { vernieuwIconen, icoonPlaatje, bouwBord, vakPositie, RING } from './board';
 import { ComplexView, LABELS, type ComplexStaat } from './complex';
 import { laadKenney, maakPion, pionAnim, tikPion } from './models';
 import { figuurPlaatje, schoneNaam } from './figuren';
@@ -696,7 +696,12 @@ async function uitlegFilm() {
     },
     {
       titel: tl('Dit zijn jullie complexen', 'These are your complexes'), duur: 8000,
-      tekst: tl('Het bordje toont het energielabel: groen (A) is zuinig, rood (G) is onzuinig. Staat er een steiger? Dan is er achterstallig onderhoud, en dat kost elke ronde geld.', 'The sign shows the energy label: green (A) is efficient, red (G) is inefficient. Scaffolding? Then there is overdue maintenance, and that costs money every round.'),
+      tekst: tl('Boven elk complex hangt een bordje met het energielabel. Zo lees je de wijk:', 'Above each complex hangs a sign with its energy label. This is how you read the neighbourhood:'),
+      extra: `<div class="film-uitleg">
+        <div class="fu-item"><div class="fu-bord"><i class="lb lb-F">F</i><b>Parkzicht</b><span class="fu-uitroep">!</span></div><span>${tl('Het bordje: label en naam. Het oranje uitroepteken betekent achterstallig onderhoud.', 'The sign: label and name. The orange exclamation mark means overdue maintenance.')}</span></div>
+        <div class="fu-item"><div class="fu-schaal">${['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((l) => `<i class="lb lb-${l}">${l}</i>`).join('')}</div><span>${tl('Groen (A) is zuinig, rood (G) is onzuinig.', 'Green (A) is efficient, red (G) is inefficient.')}</span></div>
+        <div class="fu-item"><i class="sym steiger fu-steiger"></i><span>${tl('Een steiger: achterstallig onderhoud. Dat kost elke ronde geld.', 'Scaffolding: overdue maintenance. That costs money every round.')}</span></div>
+      </div>`,
       actie: async () => { const ci = t0.complexen.findIndex((c) => c.onderhoud >= 2); await zoomOpComplex(0, ci >= 0 ? ci : 0); },
     },
     {
@@ -706,7 +711,14 @@ async function uitlegFilm() {
     },
     {
       titel: tl('Op elk vakje wacht iets', 'Every tile holds something'), duur: 9500,
-      tekst: tl('Blauw huisje: een opdracht over een van je complexen. Klavertje: een kans, mee- of tegenvaller. Lamp: een kennisduel. Bliksem: een shock. Groene hoek: het wijkproject, waarin alle teams samen kiezen.', 'Blue house: a task about one of your complexes. Clover: a chance, good or bad luck. Lamp: a knowledge duel. Lightning: a shock. Green corner: the neighbourhood project, where all teams decide together.'),
+      tekst: tl('Waar je pion stopt, gebeurt iets. Het icoon op het vakje vertelt wat:', 'Where your pawn stops, something happens. The icon on the tile tells you what:'),
+      extra: `<div class="film-vakken">${([
+        ['opdracht', tl('Opdracht', 'Task'), tl('een keuze over een van je complexen', 'a choice about one of your complexes')],
+        ['kans', tl('Kans', 'Chance'), tl('een mee- of tegenvaller', 'good or bad luck')],
+        ['kennis', tl('Kennisduel', 'Knowledge duel'), tl('een quizvraag', 'a quiz question')],
+        ['shock', tl('Shock', 'Shock'), tl('een flinke tegenvaller', 'a big setback')],
+        ['wijk', tl('Wijkproject', 'Neighbourhood project'), tl('alle teams kiezen samen', 'all teams decide together')],
+      ] as const).map(([soort, naam, uitleg]) => `<div class="fv"><img src="${icoonPlaatje(soort)}" alt="" /><b>${naam}</b><span>${uitleg}</span></div>`).join('')}</div>`,
       actie: async () => { laatWippen(['opdracht', 'kans', 'kennis', 'shock', 'wijk']); },
     },
     {
