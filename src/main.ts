@@ -4,6 +4,7 @@ import { vernieuwIconen, icoonPlaatje, bouwBord, vakPositie, RING } from './boar
 import { ComplexView, LABELS, type ComplexStaat } from './complex';
 import { laadKenney, maakPion, pionAnim, tikPion } from './models';
 import { figuurPlaatje, schoneNaam } from './figuren';
+import { speel, geluidAan, zetGeluid, geluidStatus, type Geluid } from './geluid';
 import { VAKKEN, PIJLERS, COMPLEX_NAMEN, KAARTEN, INVESTERINGEN, WIJKPROJECT, AFSPRAAK_BONUS, type Kaart, type Effect, type Optie, type Investering } from './content';
 import {
   nieuwSpel, score, eindScore, zwaksteRij, trekKaart, trekKennis, kaart, doelComplex, gaatOverComplex, pasToe, langsStart, waarde,
@@ -94,10 +95,11 @@ function reageer(team: number, w: number) {
  * De camera zoomt in op de pion van het team. Iets goeds: springen en juichen.
  * Iets slechts: nee schudden en nukkig de rug toekeren. Daarna terug naar het bord.
  */
-async function reactieMoment(team: number, w: number) {
+async function reactieMoment(team: number, w: number, geluid: Geluid | null | undefined = undefined) {
   const p = pionnen[team];
   if (!p || w === 0) return;
-  if (MINDER_BEWEGING) { reageer(team, w); return; }
+  const klank = geluid === undefined ? (w > 0 ? 'blij' : 'ahh') : geluid;
+  if (MINDER_BEWEGING) { if (klank) speel(klank); reageer(team, w); return; }
   // schuin van boven, vanaf de kant van het bord: zo staan andere pionnen op hetzelfde vak niet in de weg
   const naarMidden = new THREE.Vector3(-p.position.x, 0, -p.position.z).normalize();
   // de pion stapt even naar voren, zodat andere pionnen op hetzelfde vak er niet voor staan
@@ -115,9 +117,11 @@ async function reactieMoment(team: number, w: number) {
   await camNaar(camPos, p.position.clone().add(new THREE.Vector3(0, 0.35, 0)), versnel() ? 0.6 : 0.9);
   if (w > 0) {
     pionAnim(p, 'jump', 1, 'emote-yes');
+    if (klank) speel(klank);
     await wacht(versnel() ? 1300 : 2300);
   } else {
     pionAnim(p, 'emote-no', 2);
+    if (klank) speel(klank);
     await wacht(versnel() ? 800 : 1400);
     p.userData.nukkig = true; // draait zich om
     await wacht(versnel() ? 900 : 1600);
@@ -345,23 +349,13 @@ async function gooi(): Promise<number> {
 }
 
 /** Klein geluidje bij een stuiter (Web Audio, geen bestanden). */
-let audio: AudioContext | null = null;
 let laatsteTik = 0;
 function tik(sterkte: number) {
   const nu = performance.now();
-  if (nu - laatsteTik < 60) return;
+  if (nu - laatsteTik < 90) return;
   laatsteTik = nu;
-  try {
-    audio ??= new AudioContext();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.type = 'triangle';
-    o.frequency.value = 520 + Math.random() * 240;
-    g.gain.setValueAtTime(0.12 * sterkte, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.08);
-    o.connect(g).connect(audio.destination);
-    o.start();
-    o.stop(audio.currentTime + 0.09);
-  } catch { /* geen geluid beschikbaar */ }
+  // echte opname van een rollende dobbelsteen; zachter bij kleine stuiters
+  speel('dobbel', { volume: Math.min(1, 0.35 + sterkte * 0.65), toon: 0.92 + Math.random() * 0.16 });
 }
 
 /* ---------------- UI-hulpjes ---------------- */
@@ -922,6 +916,9 @@ async function onthul(el: HTMLElement, klasse: string, html: string, beeld: stri
   const o = $('onthulling');
   o.innerHTML = `<div class="onthul-kaart"><img src="${beeld}" alt="" /><div class="onthul-label">${label}</div><div class="onthul-titel">${titel}</div></div>`;
   o.classList.add('zicht');
+  speel('kaart');
+  if (klasse.includes('soort-shock')) speel('shock', { vertraging: 0.25 });
+  if (klasse.includes('soort-vervolg')) speel('addertje', { vertraging: 0.25 });
   const groot = o.querySelector('img')!;
   await groot.decode().catch(() => undefined);
   await new Promise<void>((r) => { const tm = setTimeout(r, versnel() ? 1300 : 3200); o.onclick = () => { clearTimeout(tm); r(); }; });
@@ -931,6 +928,7 @@ async function onthul(el: HTMLElement, klasse: string, html: string, beeld: stri
   if (doel) {
     doel.style.opacity = '0';
     const van = groot.getBoundingClientRect(), naar = doel.getBoundingClientRect();
+    speel('kaart-schuif');
     const vlieg = groot.cloneNode() as HTMLImageElement;
     vlieg.className = 'vlieg';
     Object.assign(vlieg.style, { left: `${van.left}px`, top: `${van.top}px`, width: `${van.width}px`, height: `${van.height}px` });
@@ -1089,10 +1087,12 @@ async function loop(team: number, stappen: number) {
       stap();
     });
     bord.markers[t.pos].userData.wip = 1;
+    speel('stap', { toon: 0.9 + Math.random() * 0.2 });
     if (isBoekmoment(t.pos)) {
       boekNaam = VAKKEN[t.pos] === 'start' ? 'start' : 'halfjaar';
       pionAnim(p, 'jump', 1, 'sprint', versnel() ? 1.6 : 1.1);
       const u = langsStart(t);
+      speel('munten');
       renderTeams();
       toast(tl(`<b>${esc(t.naam)} komt langs ${boekTekst()}</b><br>Huur +${u.huur} · onderhoudslasten −${u.lasten}`, `<b>${esc(t.naam)} passes ${boekTekst()}</b><br>Rent +${u.huur} · maintenance costs −${u.lasten}`) + `${u.extra.map((x) => `<br>${x}`).join('')}<br>${tl('Aan het eind van de beurt mag je investeren.', 'At the end of the turn you may invest.')}`, 4600);
       await wacht(700);
@@ -1145,6 +1145,7 @@ async function investeringsRonde(ti: number, eind: boolean) {
       if (ci == null) continue;
     }
     const res = investeer(t, inv, ci);
+    [0, 0.2, 0.4].forEach((v) => speel('bouw', { vertraging: v, toon: 0.95 + Math.random() * 0.1 }));
     dezeRonde.push(inv.id);
     reageer(ti, 1);
     // paneel direct bijwerken, zodat het budget klopt tijdens de animatie
@@ -1154,6 +1155,7 @@ async function investeringsRonde(ti: number, eind: boolean) {
     if (inv.bijzonder === 'nieuwbouw' && res != null) {
       const nv = plaatsComplex(t.complexen[res], t.wijk, 3, t.kleur);
       nv.groei();
+      speel('feest', { vertraging: 0.7 });
       views[ti].push(nv);
       maakBotsvakken();
     }
@@ -1207,7 +1209,7 @@ async function kennisDuel(ti: number) {
   await wachtOpKeuze(el, '.uitkomst button');
   verbergKaart();
   if (goed && rival) reageer(s.teams.indexOf(rival), -1);
-  await reactieMoment(ti, goed ? 1 : -1);
+  await reactieMoment(ti, goed ? 1 : -1, goed ? 'goed' : 'fout');
 }
 
 /* ---------------- wijkproject ---------------- */
@@ -1251,6 +1253,7 @@ async function wijkProject() {
   werkWijkBij();
   renderTeams();
   s.teams.forEach((_, i) => reageer(i, gelukt ? 1 : -1));
+  speel(gelukt ? 'wijk-goed' : 'wijk-mis');
   el.querySelector('.wijkkeuzes')!.outerHTML = `<div class="uitkomst"><div class="gekozen ${gelukt ? '' : 'fout'}">${gelukt ? tl(`Gelukt! ${mee.size} van de ${s.teams.length} teams betalen mee.`, `Success! ${mee.size} of the ${s.teams.length} teams contribute.`) : tl(`Niet gelukt: maar ${mee.size} van de ${s.teams.length} teams doen mee (${nodig} nodig).`, `Not enough: only ${mee.size} of the ${s.teams.length} teams join in (${nodig} needed).`)}</div>
     <p>${gelukt ? tl('De speeltuin komt er. Iedereen Tevredenheid +2; de meebetalers ook Compliance +1 (en budget −3).', 'The playground is coming. Everyone Satisfaction +2; contributors also Compliance +1 (and budget −3).') : tl('De buurt is teleurgesteld: iedereen Tevredenheid −1.', 'The neighbourhood is disappointed: everyone Satisfaction −1.')}</p></div>`;
   el.querySelector<HTMLButtonElement>('button[data-v="klaar"]')!.outerHTML = `<button class="cta" data-v="ok">${tl('Verder', 'Continue')}</button>`;
@@ -1274,7 +1277,7 @@ async function verwerkAddertjes(team: number, alles = false) {
     renderTeams();
     verbergKaart();
     if (focus) await terugNaarOverzicht();
-    await reactieMoment(team, waarde(k.effect ?? {}));
+    await reactieMoment(team, waarde(k.effect ?? {}), null);
   }
 }
 
@@ -1351,6 +1354,7 @@ async function beurt(bonus = false) {
   renderTeams();
 
   if (n === 6 && !bonus) {
+    speel('feest');
     pionAnim(pionnen[team], 'jump', 3);
     toast(tl(`<b>Zes gegooid!</b><br>${esc(t.naam)} mag nog een keer.`, `<b>You rolled a six!</b><br>${esc(t.naam)} goes again.`), 2400);
     return beurt(true);
@@ -1405,6 +1409,7 @@ function eindScherm() {
     return `${esc(m.titel)}: <i>${esc(m.keuze)}</i>`;
   };
   beurtPaneel('');
+  speel('winnaar');
   toonScherm(`
     <h1>${tl('Uitslag', 'Results')}</h1>
     ${gelijk ? `<p class="lead">${tl('Gelijkspel aan kop! Bespreek samen wie de beste keuzes maakte.', 'A tie at the top! Discuss together who made the best choices.')}</p>` : `<p class="lead"><b>${esc(rang[0].naam)}</b> ${tl(`wint met ${eindScore(rang[0])} punten.`, `wins with ${eindScore(rang[0])} points.`)}</p>`}
@@ -1523,6 +1528,20 @@ const LEGENDA = {
         <li><i class="sym mens"></i><span><b>Residents outside</b>: the more, the happier.</span></li>
       </ul>`,
 };
+/** Knop rechtsboven: geluid aan of uit (onthouden in de browser). */
+function tekenGeluidKnop() {
+  const b = document.getElementById('geluidKnop') as HTMLButtonElement | null;
+  if (!b) return;
+  const aan = geluidAan();
+  const luidspreker = '<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>';
+  const golven = '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  const kruis = '<path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">${luidspreker}${aan ? golven : kruis}</svg><span>${aan ? tl('Geluid aan', 'Sound on') : tl('Geluid uit', 'Sound off')}</span>`;
+  b.setAttribute('aria-pressed', String(aan));
+  b.title = tl('Geluidseffecten aan of uit', 'Sound effects on or off');
+  b.onclick = () => { zetGeluid(!geluidAan()); tekenGeluidKnop(); if (geluidAan()) speel('goed', { volume: 0.6 }); };
+}
+
 function vertaalVast() {
   const schaal = LABELS.map((l) => `<i class="lb lb-${l}">${l}</i>`).join('');
   const leg = $('legenda');
@@ -1531,6 +1550,7 @@ function vertaalVast() {
   const tk = $('taalKnop') as HTMLButtonElement;
   tk.textContent = taal() === 'en' ? 'Nederlands' : 'English';
   tk.onclick = () => zetTaal(taal() === 'en' ? 'nl' : 'en');
+  tekenGeluidKnop();
   const mk = document.getElementById('meedoenKnop');
   if (mk && !mk.hidden) mk.textContent = `${tl('Meedoen', 'Join')} · ${kamer}`;
 }
@@ -1563,6 +1583,7 @@ Object.assign(window, {
   testInvest: investeringsRonde,
   testAdder: (ti: number, id: string, ci: number | null = 0) => { s.teams[ti].addertjes.push({ kaartId: id, opBeurt: 0, complex: ci }); return verwerkAddertjes(ti); },
   testZoom: zoomOpComplex,
+  testGeluid: geluidStatus,
 });
 if ((await startScherm()) === 'film') { verbergScherm(); await uitlegFilm(); }
 await introScherm();
