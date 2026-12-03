@@ -189,7 +189,6 @@ function bouwWijken() {
     });
   }
   werkWijkBij();
-  maakBotsvakken();
 }
 
 function werkWijkBij() {
@@ -225,140 +224,98 @@ function ogenTextuur(n: number): THREE.CanvasTexture {
 const OGEN = [3, 4, 1, 6, 2, 5];
 const dobbel = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.7, 0.7, 4, 0.1), OGEN.map((n) => new THREE.MeshStandardMaterial({ map: ogenTextuur(n), roughness: 0.35 })));
 dobbel.castShadow = true;
-dobbel.visible = false;
 scene.add(dobbel);
-const D_HALF = 0.42;
+/** halve ribbe van de dobbelsteen onder de koepel */
+const D_HALF = 0.3;
 dobbel.scale.setScalar((D_HALF * 2) / 0.7);
 const ASSEN = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
+const OMHOOG = new THREE.Vector3(0, 1, 0);
 
-/** Botsvakken voor de dobbelsteen: gebouwen (als kolommen), de boom en de bordrand. */
-interface Kolom { min: THREE.Vector2; max: THREE.Vector2 }
-let kolommen: Kolom[] = [];
-const BOOM = { x: 0, z: 0, r: 0.75 };
-const RAND = 7.9;
-function maakBotsvakken() {
-  kolommen = [...views.flat(), ...decor].map((v) => {
-    const b = new THREE.Box3().setFromObject(v.gebouwObject);
-    return { min: new THREE.Vector2(b.min.x, b.min.z), max: new THREE.Vector2(b.max.x, b.max.z) };
-  });
+/** Stand van de dobbelsteen met `n` boven en een willekeurige draai om de verticale as. */
+function standMet(n: number): THREE.Quaternion {
+  const plat = new THREE.Quaternion().setFromUnitVectors(ASSEN[OGEN.indexOf(n)], OMHOOG);
+  return new THREE.Quaternion().setFromAxisAngle(OMHOOG, Math.random() * Math.PI * 2).multiply(plat);
+}
+/** De dobbelsteen ligt altijd onder de koepel. */
+function legDobbelsteen(n = 1 + Math.floor(Math.random() * 6)) {
+  const k = bord.koepel;
+  dobbel.position.set(k.groep.position.x, k.vloer + D_HALF, k.groep.position.z);
+  dobbel.quaternion.copy(standMet(n));
 }
 
-/** Gooi met echte (eenvoudige) natuurkunde: zwaartekracht, stuiteren, rollen. De bovenkant bepaalt de worp. */
+/**
+ * Gooien met de drukkoepel: het glas veert in, de steen springt een paar keer rond en tolt,
+ * en valt dan op een eerlijk gekozen getal.
+ */
 async function gooi(): Promise<number> {
-  dobbel.visible = true;
-  const pos = new THREE.Vector3((Math.random() - 0.5) * 6, 3.2, 7.2);
-  const doel = new THREE.Vector3((Math.random() - 0.5) * 7, 0, (Math.random() - 0.5) * 6);
-  const vel = doel.clone().sub(pos).setY(0).normalize().multiplyScalar(7 + Math.random() * 3).setY(2.5 + Math.random() * 2);
-  const omega = new THREE.Vector3((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 30);
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
-  const G = -24, R = D_HALF * 1.15;
-  let tijd = 0, stil = 0;
-  const tmpQ = new THREE.Quaternion();
-  const geluiden: [number, number][] = [];
-  const tikOp = (x: number) => geluiden.push([tijd, x]);
-
-  const stapFysica = (dt: number) => {
-    vel.y += G * dt;
-    pos.addScaledVector(vel, dt);
-    // draaien
-    const hoek = omega.length() * dt;
-    if (hoek > 0) { tmpQ.setFromAxisAngle(omega.clone().normalize(), hoek); q.premultiply(tmpQ); }
-    let opGrond = false;
-    // grond: hoogte hangt af van hoe scheef de steen ligt (afgeronde kubus ≈ bol, iets kleiner als hij plat ligt)
-    if (pos.y < D_HALF) {
-      pos.y = D_HALF;
-      if (vel.y < 0) {
-        vel.y = -vel.y * 0.42;
-        if (vel.y < 0.6) vel.y = 0;
-        vel.x *= 0.8; vel.z *= 0.8;
-        omega.multiplyScalar(0.75);
-        // een stuiter geeft een nieuwe draai in de looprichting
-        omega.add(new THREE.Vector3(vel.z, 0, -vel.x).multiplyScalar(1.6));
-        if (Math.abs(vel.y) > 1) tikOp(Math.min(1, Math.abs(vel.y) / 6));
-      }
-      opGrond = true;
-    }
-    if (opGrond && vel.y === 0) {
-      vel.x *= Math.exp(-3.2 * dt); vel.z *= Math.exp(-3.2 * dt);
-      omega.multiplyScalar(Math.exp(-3.5 * dt));
-    }
-    // bordrand
-    for (const k of ['x', 'z'] as const) {
-      if (Math.abs(pos[k]) > RAND - R) { pos[k] = Math.sign(pos[k]) * (RAND - R); vel[k] = -vel[k] * 0.6; omega.multiplyScalar(0.9); tikOp(0.6); }
-    }
-    // boom in het midden (cilinder)
-    const dx = pos.x - BOOM.x, dz = pos.z - BOOM.z, d = Math.hypot(dx, dz);
-    if (d < BOOM.r + R && d > 0) {
-      const nx = dx / d, nz = dz / d, vn = vel.x * nx + vel.z * nz;
-      pos.x = BOOM.x + nx * (BOOM.r + R); pos.z = BOOM.z + nz * (BOOM.r + R);
-      if (vn < 0) { vel.x -= 1.6 * vn * nx; vel.z -= 1.6 * vn * nz; omega.add(new THREE.Vector3(-nz, 0, nx).multiplyScalar(vn * 3)); tikOp(0.7); }
-    }
-    // gebouwen: duw de steen uit de kolom langs de kortste as en kaats terug
-    for (const c of kolommen) {
-      const minX = c.min.x - R, maxX = c.max.x + R, minZ = c.min.y - R, maxZ = c.max.y + R;
-      if (pos.x > minX && pos.x < maxX && pos.z > minZ && pos.z < maxZ) {
-        const pen = [pos.x - minX, maxX - pos.x, pos.z - minZ, maxZ - pos.z];
-        const i = pen.indexOf(Math.min(...pen));
-        if (i === 0) { pos.x = minX; if (vel.x > 0) vel.x = -vel.x * 0.6; }
-        if (i === 1) { pos.x = maxX; if (vel.x < 0) vel.x = -vel.x * 0.6; }
-        if (i === 2) { pos.z = minZ; if (vel.z > 0) vel.z = -vel.z * 0.6; }
-        if (i === 3) { pos.z = maxZ; if (vel.z < 0) vel.z = -vel.z * 0.6; }
-        omega.add(new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8));
-        tikOp(0.8);
-      }
-    }
-    const rustig = opGrond && vel.y === 0 && Math.hypot(vel.x, vel.z) < 0.25 && omega.length() < 1.2;
-    stil = rustig ? stil + dt : 0;
-  };
-
-  // 1. Reken de hele worp vooraf door (de baan hangt niet af van de stand van de steen).
-
-  const frames: { p: THREE.Vector3; q: THREE.Quaternion }[] = [];
-  const DT = 1 / 120;
-  while (!(stil > 0.12 || tijd > 4.5)) {
-    stapFysica(DT);
-    tijd += DT;
-    frames.push({ p: pos.clone(), q: q.clone() });
-  }
-  // 2. Kies eerlijk een getal en draai de steen bij de start zo dat precies dat getal boven eindigt.
+  const k = bord.koepel;
   const n = 1 + Math.floor(Math.random() * 6);
-  const laatste = frames[frames.length - 1].q;
-  const omhoogLokaal = new THREE.Vector3(0, 1, 0).applyQuaternion(laatste.clone().invert());
-  let m = 0, best = -2;
-  ASSEN.forEach((as, i) => { const d = as.dot(omhoogLokaal); if (d > best) { best = d; m = i; } });
-  const correctie = new THREE.Quaternion().setFromUnitVectors(ASSEN[OGEN.indexOf(n)], ASSEN[m]);
-  // 3. Speel de worp af in echte tijd.
-  if (!MINDER_BEWEGING) {
-    await new Promise<void>((klaar) => {
-      const start = performance.now();
-      let g = 0;
-      const frameStap = () => {
-        const t = (performance.now() - start) / 1000;
-        const i = Math.min(frames.length - 1, Math.floor(t / DT));
-        dobbel.position.copy(frames[i].p);
-        dobbel.quaternion.copy(frames[i].q).multiply(correctie);
-        while (g < geluiden.length && geluiden[g][0] <= t) tik(geluiden[g++][1]);
-        if (i >= frames.length - 1) klaar(); else volgend(frameStap);
-      };
-      frameStap();
-    });
+  const midden = new THREE.Vector3(k.groep.position.x, k.vloer + D_HALF, k.groep.position.z);
+  const ruimte = k.straal - D_HALF * 1.6;
+  // sprongen: steeds lager en korter, naar een willekeurige plek onder het glas
+  const sprongen = [[0.42, 0.75], [0.34, 0.45], [0.27, 0.22], [0.2, 0.08]];
+  const plekken = [dobbel.position.clone(), ...sprongen.map((_, i) => {
+    const a = Math.random() * Math.PI * 2, r = i === sprongen.length - 1 ? Math.random() * ruimte * 0.5 : ruimte * (0.4 + Math.random() * 0.6);
+    return midden.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+  })];
+  const totaal = sprongen.reduce((x, [d]) => x + d, 0);
+  const begin = dobbel.quaternion.clone();
+  const eind = standMet(n);
+  const as = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.4, Math.random() - 0.5).normalize();
+  const draai = 14 + Math.random() * 6; // rad/s aan het begin
+  const tmp = new THREE.Quaternion();
+  // 0. camera even dichtbij de koepel, zodat iedereen de worp ziet
+  const kijk = !MINDER_BEWEGING && !(botSnel && s.teams[s.actief]?.bot);
+  if (kijk) {
+    focus = true;
+    herstelZicht();
+    views.flat().forEach((x) => x.toonBord(false));
+    await camNaar(midden.clone().add(new THREE.Vector3(0, 5.2, 5)), midden.clone().add(new THREE.Vector3(0, 0.1, 0)), 0.7);
   }
-  const eindQ = laatste.clone().multiply(correctie);
-  dobbel.position.copy(frames[frames.length - 1].p);
-  // 4. Kantel netjes plat op de goede kant.
-  const as = ASSEN[OGEN.indexOf(n)].clone().applyQuaternion(eindQ).normalize();
-  const plat = new THREE.Quaternion().setFromUnitVectors(as, new THREE.Vector3(0, 1, 0)).multiply(eindQ);
-  const t0 = performance.now();
+  // 1. drukken: het glas veert in
+  speel('kaart', { volume: 0.5, toon: 1.6 });
+  await veer(k.knop, 0.85, 110);
+  void veer(k.knop, 1, 160);
+  if (MINDER_BEWEGING) { legDobbelsteen(n); return n; }
+  // 2. springen en tollen
   await new Promise<void>((klaar) => {
-    const s2 = () => {
-      const f = Math.min(1, (performance.now() - t0) / 180);
-      dobbel.quaternion.slerpQuaternions(eindQ, plat, ease(f));
-      dobbel.position.y = D_HALF;
-      if (f < 1) volgend(s2); else klaar();
+    const start = performance.now();
+    let geland = 0;
+    const stap = () => {
+      const t = Math.min(totaal, (performance.now() - start) / 1000);
+      let t0 = 0, i = 0;
+      while (i < sprongen.length - 1 && t > t0 + sprongen[i][0]) { t0 += sprongen[i][0]; i++; }
+      const [duur, hoogte] = sprongen[i];
+      const f = Math.min(1, (t - t0) / duur);
+      dobbel.position.lerpVectors(plekken[i], plekken[i + 1], f);
+      dobbel.position.y = midden.y + 4 * hoogte * f * (1 - f);
+      if (i > geland || (t >= totaal && geland < sprongen.length)) { tik(Math.max(0.3, sprongen[geland][1])); geland = i + (t >= totaal ? 1 : 0); }
+      // tollen (remt af), en in het laatste stuk netjes naar de eindstand
+      const hoek = draai * (t - (t * t) / (2 * totaal));
+      tmp.setFromAxisAngle(as, hoek).multiply(begin);
+      const g = Math.max(0, (t - totaal * 0.55) / (totaal * 0.45));
+      dobbel.quaternion.slerpQuaternions(tmp, eind, ease(g));
+      if (t >= totaal) klaar(); else volgend(stap);
     };
-    s2();
+    stap();
   });
+  dobbel.position.y = midden.y;
+  dobbel.quaternion.copy(eind);
+  if (kijk) { await wacht(700); await terugNaarOverzicht(); }
   return n;
+}
+
+/** Het glas van de koepel in- of uitveren (schaal in de hoogte). */
+function veer(obj: THREE.Object3D, naar: number, ms: number): Promise<void> {
+  const van = obj.scale.y, start = performance.now();
+  return new Promise((klaar) => {
+    const stap = () => {
+      const f = Math.min(1, (performance.now() - start) / ms);
+      obj.scale.y = van + (naar - van) * ease(f);
+      if (f < 1) volgend(stap); else klaar();
+    };
+    stap();
+  });
 }
 
 /** Klein geluidje bij een stuiter (Web Audio, geen bestanden). */
@@ -631,7 +588,7 @@ async function introScherm() {
       <section>
         <h2>Zo speel je</h2>
         <ol>
-          <li>Gooi de dobbelsteen en loop over de rondweg.</li>
+          <li>Druk op de koepel in het midden: de dobbelsteen springt rond. Loop zoveel vakjes over de rondweg.</li>
           <li>Op elk vakje wacht iets: een <b>opdracht</b> over een van je complexen, een <b>kans</b>, een <b>kennisduel</b>, een <b>shock</b> voor iedereen of het <b>wijkproject</b>.</li>
           <li>Kom je langs <b>Start</b> of <b>Halfjaar</b>? Je krijgt huur, betaalt onderhoudslasten en mag <b>investeren</b> in je wijk. Dat zie je terug op het bord.</li>
           <li>Je kunt alleen kiezen wat je kunt <b>betalen</b>. Bij elke optie zie je wat die kost.</li>
@@ -656,7 +613,7 @@ async function introScherm() {
       <section>
         <h2>How to play</h2>
         <ol>
-          <li>Roll the dice and walk along the ring road.</li>
+          <li>Press the dome in the middle: the dice bounces around. Walk that many tiles along the ring road.</li>
           <li>Every tile holds something: a <b>task</b> about one of your complexes, a <b>chance</b>, a <b>knowledge duel</b>, a <b>shock</b> for everyone or the <b>neighbourhood project</b>.</li>
           <li>Passing <b>Start</b> or <b>Half year</b>? You collect rent, pay maintenance costs and may <b>invest</b> in your neighbourhood. You will see it on the board.</li>
           <li>You can only choose what you can <b>afford</b>. Each option shows what it costs.</li>
@@ -725,8 +682,8 @@ async function uitlegFilm() {
     },
     {
       titel: tl('Gooi en loop', 'Roll and walk'), duur: 3500,
-      tekst: tl('Om de beurt gooit een team de dobbelsteen en loopt over de rondweg. Gooi je een 6? Dan mag je nog een keer.', 'Teams take turns rolling the dice and walking along the ring road. Roll a 6? Then you go again.'),
-      actie: async () => { await terugNaarOverzicht(); const n = await gooi(); await loop(0, Math.min(n, 4)); dobbel.visible = false; },
+      tekst: tl('Om de beurt drukt een team op de koepel in het midden. De dobbelsteen springt rond en je loopt zoveel vakjes over de rondweg. Gooi je een 6? Dan mag je nog een keer.', 'Teams take turns pressing the dome in the middle. The dice bounces around and you walk that many tiles along the ring road. Roll a 6? Then you go again.'),
+      actie: async () => { await terugNaarOverzicht(); const n = await gooi(); await loop(0, Math.min(n, 4)); },
     },
     {
       titel: tl('Op elk vakje wacht iets', 'Every tile holds something'), duur: 9500,
@@ -1222,7 +1179,6 @@ async function investeringsRonde(ti: number, eind: boolean) {
       nv.groei();
       speel('feest', { vertraging: 0.7 });
       views[ti].push(nv);
-      maakBotsvakken();
     }
     renderTeams();
     const doel = inv.bijzonder === 'nieuwbouw' ? res : ci;
@@ -1362,7 +1318,7 @@ async function beurt(bonus = false) {
   const t = s.teams[team];
   renderTeams();
   if (!bonus) await verwerkAddertjes(team);
-  beurtPaneel(`<div class="aanzet" style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} ${tl('is aan zet', "it's your turn")}${bonus ? ` <span class="bonus">${tl('extra beurt', 'extra turn')}</span>` : ''}</div><button id="gooi" data-v="gooi">${tl('Gooi de dobbelsteen', 'Roll the dice')}</button>`);
+  beurtPaneel(`<div class="aanzet" style="--team:${t.kleur}"><span class="stip"></span>${esc(t.naam)} ${tl('is aan zet', "it's your turn")}${bonus ? ` <span class="bonus">${tl('extra beurt', 'extra turn')}</span>` : ''}</div><button id="gooi" data-v="gooi">${tl('Druk op de koepel', 'Press the dome')}</button>`);
   if (t.bot) setTimeout(() => (document.getElementById('gooi') as HTMLButtonElement | null)?.click(), botSnel ? 400 : 1300);
   await knop('gooi');
   pionAnim(pionnen[team], 'interact-right', 1);
@@ -1372,7 +1328,6 @@ async function beurt(bonus = false) {
   await wacht(350);
   await loop(team, n);
   await wacht(250);
-  dobbel.visible = false;
 
   const soort = VAKKEN[t.pos];
   // opdrachten en shocks met keuzes werken hetzelfde: zoom op het complex, kies, zie het effect
@@ -1654,6 +1609,25 @@ function vertaalVast() {
   if (mk && !mk.hidden) mk.textContent = `${tl('Meedoen', 'Join')} · ${kamer}`;
 }
 
+/* ---------------- op de koepel drukken = gooien ---------------- */
+{
+  const ray = new THREE.Raycaster();
+  const muis = new THREE.Vector2();
+  const raakKoepel = (e: PointerEvent) => {
+    muis.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(muis, camera);
+    return ray.intersectObject(bord.koepel.groep, true).length > 0;
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    const g = document.getElementById('gooi') as HTMLButtonElement | null;
+    if (g && !g.disabled && raakKoepel(e)) g.click();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const g = document.getElementById('gooi') as HTMLButtonElement | null;
+    canvas.style.cursor = g && !g.disabled && raakKoepel(e) ? 'pointer' : '';
+  });
+}
+
 /* ---------------- start ---------------- */
 addEventListener('keydown', (e) => {
   if (e.key === ' ' && document.activeElement?.tagName !== 'BUTTON' && document.activeElement?.tagName !== 'INPUT') (document.getElementById('gooi') as HTMLButtonElement | null)?.click();
@@ -1662,6 +1636,7 @@ await document.fonts.ready;
 await laadKenney();
 bord = bouwBord(scene);
 bouwWijken();
+legDobbelsteen();
 frame();
 vertaalVast();
 bijTaalwissel(() => { vertaalVast(); filmHerteken?.(); vernieuwIconen(bord); if (!document.body.classList.contains('menu') && !document.body.classList.contains('film-aan')) renderTeams(); tempoKnop(); publiceerStaat(); });

@@ -140,7 +140,7 @@ function kaart(v: Vraag, kiezen: boolean): string {
     ${v.soort ? `<div class="soort">${esc(v.soort)}</div>` : ''}
     ${titel ? `<h2>${esc(titel)}</h2>` : ''}
     ${v.tekst ? `<p class="${(v.soort.startsWith('Uitkomst') || v.soort.startsWith('Outcome')) ? 'uitkomst' : ''}">${esc(v.tekst).replace(/\n/g, '<br>')}</p>` : ''}
-    ${kiezen ? `<div class="knoppen">${knoppen.map((k) => `<button data-v="${esc(k.v)}" ${k.uit ? 'disabled' : ''}><b>${esc(k.v.startsWith('mee-') ? tl('Meedoen', 'Join in') : k.v.startsWith('niet-') ? tl('Niet meedoen', 'Do not join') : k.label)}</b>${k.sub ? `<span>${esc(k.sub)}</span>` : ''}${k.chips?.length ? `<span class="chips">${k.chips.map((c) => `<i class="chip ${c.pos ? 'pos' : 'neg'}">${esc(c.t)}</i>`).join('')}</span>` : ''}</button>`).join('')}</div>` : ''}
+    ${kiezen ? `<div class="knoppen">${knoppen.map((k) => `<button data-v="${esc(k.v)}" ${k.uit ? 'disabled' : ''}><b>${esc(k.v.startsWith('mee-') ? tl('Meedoen', 'Join in') : k.v.startsWith('niet-') ? tl('Niet meedoen', 'Do not join') : k.v === 'gooi' ? tl('Gooi de dobbelsteen', 'Roll the dice') : k.label)}</b>${k.sub ? `<span>${esc(k.sub)}</span>` : ''}${k.chips?.length ? `<span class="chips">${k.chips.map((c) => `<i class="chip ${c.pos ? 'pos' : 'neg'}">${esc(c.t)}</i>`).join('')}</span>` : ''}</button>`).join('')}</div>` : ''}
   </section>`;
 }
 

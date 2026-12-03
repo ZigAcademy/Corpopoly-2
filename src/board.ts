@@ -97,8 +97,55 @@ function tekenIcoon(soort: VakSoort): HTMLCanvasElement {
 export interface Bord {
   groep: THREE.Group;
   markers: THREE.Mesh[];
-  /** de boom op het pleintje in het midden (kan tijdens een zoom even weg) */
+  /** de dobbelkoepel op het pleintje in het midden (kan tijdens een zoom even weg) */
   middenBoom: THREE.Object3D;
+  koepel: Koepel;
+}
+
+/** Drukkoepel zoals bij ouderwetse bordspellen: druk erop en de dobbelsteen springt rond onder het glas. */
+export interface Koepel {
+  groep: THREE.Group;
+  /** het deel dat inveert als je drukt (glas en ring) */
+  knop: THREE.Group;
+  /** hoogte van de vloer onder het glas */
+  vloer: number;
+  /** straal van de ruimte onder het glas */
+  straal: number;
+}
+
+function maakKoepel(): Koepel {
+  const groep = new THREE.Group();
+  const VLOER = 0.34, STRAAL = 0.95;
+  // voet: donkerblauw, met een witte bovenkant als speelvloer
+  const voet = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.38, 0.28, 40), mat(THEME.navy));
+  voet.position.y = 0.14;
+  voet.castShadow = true;
+  voet.receiveShadow = true;
+  const vloer = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.08, 40), mat('#FFFFFF'));
+  vloer.position.y = VLOER - 0.04;
+  vloer.receiveShadow = true;
+  groep.add(voet, vloer);
+  const knop = new THREE.Group();
+  knop.position.y = VLOER;
+  // ring om het glas, in het blauw van het spel
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.08, 10, 48), mat(THEME.blue));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.02;
+  // het glas: halve bol, doorzichtig met een glimlicht
+  const glas = new THREE.Mesh(
+    new THREE.SphereGeometry(1.04, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({ color: '#DDEBFF', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  glas.renderOrder = 2;
+  const glim = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 24, 12, Math.PI * 1.1, Math.PI * 0.35, Math.PI * 0.12, Math.PI * 0.2),
+    new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  glim.renderOrder = 3;
+  knop.add(ring, glas, glim);
+  groep.add(knop);
+  groep.userData.koepel = true;
+  return { groep, knop, vloer: VLOER, straal: STRAAL };
 }
 
 /** Teken de iconen opnieuw (na een taalwissel: HALF JAAR / HALF YEAR). */
@@ -184,17 +231,18 @@ export function bouwBord(scene: THREE.Scene): Bord {
     b.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     groep.add(b);
   }
-  // pleintje in het midden
-  const plein = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.06, 32), mat(WORLD.sidewalk));
+  // pleintje in het midden met de dobbelkoepel
+  const plein = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.06, 40), mat(WORLD.sidewalk));
   plein.position.y = 0.02;
   plein.receiveShadow = true;
   groep.add(plein);
-  const b = maakBoom(1.6);
-  groep.add(b);
-  for (let i = 0; i < 8; i++) {
+  const koepel = maakKoepel();
+  groep.add(koepel.groep);
+  for (let i = 0; i < 10; i++) {
     const st = maakStruik();
-    const a = (i / 8) * Math.PI * 2;
-    st.position.set(Math.cos(a) * 0.95, 0.04, Math.sin(a) * 0.95);
+    const a = (i / 10) * Math.PI * 2 + 0.3;
+    st.position.set(Math.cos(a) * 1.5, 0.04, Math.sin(a) * 1.5);
+    st.scale.multiplyScalar(0.8);
     groep.add(st);
   }
   // paden tussen de wijken
@@ -205,5 +253,5 @@ export function bouwBord(scene: THREE.Scene): Bord {
     groep.add(pad);
   }
 
-  return { groep, markers, middenBoom: b };
+  return { groep, markers, middenBoom: koepel.groep, koepel };
 }
